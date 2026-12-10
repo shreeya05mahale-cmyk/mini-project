@@ -94,7 +94,7 @@ async function run() {
   const reqId = submitRes.data.request_id;
   if (!reqId) throw new Error('Failed to create requisition');
   console.log(`   ✓ Requisition #${reqId} created in database. Total: ₹${submitRes.data.total_amount}`);
-  console.log(`   ✓ Routing Tier Chain: ${submitRes.data.approval_chain.join(' → ')}`);
+  console.log(`   ✓ Reference number stored: ${submitRes.data.ref_no} (routing tier is assigned by the Coordinator)`);
 
   // 3. Coordinator Scrutiny & Approval
   console.log('\n3. Logging in as InfoCell Coordinator (coordinator@kletech.ac.in)...');
@@ -118,7 +118,9 @@ async function run() {
     headers: { 'Content-Type': 'application/json', 'Cookie': coordCookie }
   }, {
     decision: 'APPROVED',
-    remarks: 'Technical specifications verified against syllabus standards. Stock checked: 15 obsolete systems replaced. Recommended.'
+    remarks: 'Technical specifications verified against syllabus standards. Stock checked: 15 obsolete systems replaced. Recommended.',
+    estimated_cost: 180000,
+    tier: 'TIER_2'
   });
   console.log('   ✓ Coordinator response:', coordDecide.data.message);
 

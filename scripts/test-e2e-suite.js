@@ -273,49 +273,56 @@ async function runTests() {
   }
   console.log('✓ Rejection workflow verified: request marked REJECTED directly.\n');
 
-  // Step 9: Inventory CRUD and Quantity +/- Test
-  console.log('9. Testing Inventory CRUD & +/- Operations...');
+  // Step 9: Inventory — one asset code per unit, then dispose
+  console.log('9. Testing Inventory: adding 3 units creates 3 separate asset codes...');
   const assetsInit = await get('/api/assets?limit=10', hodCookie);
   const initialTotal = assetsInit.body.total;
   console.log(`   Initial asset count in database: ${initialTotal}`);
 
-  // Create new asset unit
   const newAssetPayload = {
     name: 'Dell OptiPlex 7090 Micro',
     location: 'Lab 4',
     condition: 'GOOD',
-    quantity: 5,
+    quantity: 3,                       // number of units to register
     unit_cost: 52000,
     vendor_name: 'Dell India Enterprise',
+    register_sl_no: 903,
+    bill_no: 'DELL/2026/0042',
+    bill_date: '2026-06-15',
     specifications: {
       processor: 'Intel Core i7-11700',
+      generation: '11th Gen',
       ram: '16GB DDR4',
-      storage: '512GB NVMe SSD',
-      monitor: 'Dell 21.5" FHD'
+      hdd: '512GB NVMe SSD',
+      monitor: 'Dell 21.5" FHD',
+      os: 'Windows 11 Pro 64-bit',
+      licensed: true,
+      antivirus: true
     }
   };
   const createAssetRes = await post('/api/assets', newAssetPayload, coordCookie);
-  console.log('   Created asset:', createAssetRes.body.asset ? createAssetRes.body.asset.asset_code : createAssetRes.body);
-  const createdAssetId = createAssetRes.body.asset.asset_id;
+  if (createAssetRes.status !== 201) throw new Error('Asset creation failed: ' + JSON.stringify(createAssetRes.body));
+  const created = createAssetRes.body.assets;
+  console.log('   Created asset codes:', created.map(a => a.asset_code).join(', '));
+  if (created.length !== 3) throw new Error(`Expected 3 units, got ${created.length}`);
+  if (new Set(created.map(a => a.asset_code)).size !== 3) throw new Error('Asset codes are not unique');
+  if (!created.every(a => a.quantity === 1)) throw new Error('Every unit must have quantity 1');
 
-  // Increment quantity (+1)
-  const incRes = await patch(`/api/assets/${createdAssetId}/quantity`, { change: 1 }, coordCookie);
-  console.log(`   Incremented quantity: ${incRes.body.asset.quantity} (expected 6)`);
-  if (incRes.body.asset.quantity !== 6) throw new Error('Quantity increment failed');
+  const assetsMid = await get('/api/assets?limit=10', hodCookie);
+  console.log(`   Asset count after adding: ${assetsMid.body.total} (expected ${initialTotal + 3})`);
+  if (assetsMid.body.total !== initialTotal + 3) throw new Error('Total did not increase by 3');
 
-  // Decrement quantity (-1)
-  const decRes = await patch(`/api/assets/${createdAssetId}/quantity`, { change: -1 }, coordCookie);
-  console.log(`   Decremented quantity: ${decRes.body.asset.quantity} (expected 5)`);
-  if (decRes.body.asset.quantity !== 5) throw new Error('Quantity decrement failed');
-
-  // Delete the test asset to leave inventory clean
-  const delRes = await del(`/api/assets/${createdAssetId}`, coordCookie);
-  console.log(`   Deleted test asset: ${delRes.body.message}`);
+  // Dispose the test units to leave the active inventory clean
+  for (const a of created) {
+    const delRes = await del(`/api/assets/${a.asset_id}`, coordCookie);
+    if (delRes.status !== 200) throw new Error('Dispose failed: ' + JSON.stringify(delRes.body));
+  }
+  console.log('   Disposed the 3 test units');
 
   const assetsFinal = await get('/api/assets?limit=10', hodCookie);
   console.log(`   Final asset count in database: ${assetsFinal.body.total} (restored to ${initialTotal})`);
   if (assetsFinal.body.total !== initialTotal) throw new Error('Inventory count mismatch');
-  console.log('✓ Inventory CRUD and +/- adjustments verified perfectly.\n');
+  console.log('✓ One asset code per unit and disposal verified.\n');
 
   console.log('=== ALL END-TO-END TESTS PASSED SUCCESSFULLY! ===');
 }
