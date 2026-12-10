@@ -37,9 +37,7 @@ All accounts use the standard test password: **`password123`** *(hashed using `b
 | **COORDINATOR** | Prof. InfoCell Coordinator | `coordinator@kletech.ac.in` | Technical review, quotation comparison, vendor management, PO issuance |
 | **REGISTRAR** | University Registrar | `registrar@kletech.ac.in` | Financial approval for requests > ₹50,000 |
 | **VC** | Vice Chancellor | `vc@kletech.ac.in` | Executive sanction approval for requests > ₹2,00,000 |
-| **PC** | Purchase Committee Head | `pc@kletech.ac.in` | Joint committee sanction approval for requests > ₹2,00,000 |
-| **STORE** | Chief Storekeeper | `store@kletech.ac.in` | Physical receiving inspection, delivery slips, stock transactions |
-| **ADMIN** | System Administrator | `admin@kletech.ac.in` | System configuration, user management, global audit reports |
+| **PC** | Pro Chancellor | `pc@kletech.ac.in` | Joint committee sanction approval for requests > ₹2,00,000 |
 
 ---
 
