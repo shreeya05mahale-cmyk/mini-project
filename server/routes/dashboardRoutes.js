@@ -113,4 +113,16 @@ router.get('/stats', dashboardController.getStats);
  */
 router.get('/notifications', dashboardController.getNotifications);
 
+/**
+ * @swagger
+ * /api/dashboard/analytics:
+ *   get:
+ *     summary: Aggregates for dashboard charts (requests by status/tier, turnaround, lab health)
+ *     tags: [Dashboard]
+ *     responses:
+ *       200:
+ *         description: Analytics payload
+ */
+router.get('/analytics', dashboardController.getAnalytics);
+
 module.exports = router;

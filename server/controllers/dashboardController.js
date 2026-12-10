@@ -6,6 +6,8 @@
  */
 
 const { query } = require('../db');
+const { PRIOR_STEPS_CLEARED_SQL } = require('../config/approvalRules');
+const { LAB_GROUP_SQL } = require('../config/labGroups');
 
 /**
  * Get dynamic notifications for the currently logged-in user.
@@ -31,13 +33,7 @@ async function getNotifications(req, res, next) {
       WHERE a.approver_role = $1
         AND a.decision = 'PENDING'
         AND pr.status = 'UNDER_APPROVAL'
-        AND NOT EXISTS (
-          SELECT 1 
-          FROM approvals prev 
-          WHERE prev.request_id = a.request_id 
-            AND prev.step_order < a.step_order 
-            AND prev.decision <> 'APPROVED'
-        );
+        AND ${PRIOR_STEPS_CLEARED_SQL};
     `;
     const appResult = await query(approvalsSql, [user.role]);
     pendingApprovals = parseInt(appResult.rows[0].count, 10);
@@ -92,6 +88,25 @@ async function getNotifications(req, res, next) {
           type: 'REQUEST_REJECTED',
           requestId: r.request_id,
           text: `⚠️ Notice: Requisition #REQ-${String(r.request_id).padStart(3, '0')} was REJECTED by ${roleLabel}. Reason: "${r.rejection_remarks || 'Requirements not aligned with standards'}"`
+        });
+      });
+
+      // Requisitions returned for clarification (action needed by HOD)
+      const returnedRes = await query(`
+        SELECT pr.request_id, pr.ref_no,
+               (SELECT a.remarks FROM approvals a
+                 WHERE a.request_id = pr.request_id AND a.decision = 'RETURNED'
+                 ORDER BY a.decided_at DESC LIMIT 1) AS return_remarks
+          FROM purchase_requests pr
+         WHERE pr.dept_id = $1 AND pr.status = 'RETURNED'
+         ORDER BY pr.updated_at DESC
+         LIMIT 5;
+      `, [user.dept_id]);
+      returnedRes.rows.forEach(r => {
+        notificationMessages.push({
+          type: 'REQUEST_RETURNED',
+          requestId: r.request_id,
+          text: `Requisition ${r.ref_no} was returned for clarification: "${r.return_remarks || 'Please review and resubmit'}"`
         });
       });
 
@@ -150,7 +165,8 @@ async function getStats(req, res, next) {
       SELECT 
         COUNT(*) AS total_assets,
         COALESCE(SUM(quantity), 0) AS total_units
-      FROM assets;
+      FROM assets
+      WHERE condition <> 'DISPOSED';
     `);
 
     // Pending approvals waiting for current user
@@ -161,21 +177,17 @@ async function getStats(req, res, next) {
       WHERE a.approver_role = $1
         AND a.decision = 'PENDING'
         AND pr.status = 'UNDER_APPROVAL'
-        AND NOT EXISTS (
-          SELECT 1 
-          FROM approvals prev 
-          WHERE prev.request_id = a.request_id 
-            AND prev.step_order < a.step_order 
-            AND prev.decision <> 'APPROVED'
-        );
+        AND ${PRIOR_STEPS_CLEARED_SQL};
     `;
     const appResult = await query(approvalsSql, [user.role]);
     const myPendingApprovals = parseInt(appResult.rows[0].count, 10);
 
-    // Recent 5 purchase requests with department name and submitter
+    // Latest 3 purchase requests
     const recentSql = `
       SELECT 
         pr.request_id,
+        pr.ref_no,
+        pr.priority,
         d.name AS dept_name,
         u.name AS requested_by_name,
         pr.total_amount,
@@ -184,10 +196,32 @@ async function getStats(req, res, next) {
       FROM purchase_requests pr
       JOIN departments d ON pr.dept_id = d.dept_id
       JOIN users u ON pr.requested_by = u.user_id
-      ORDER BY pr.created_at DESC
-      LIMIT 6;
+      ORDER BY pr.created_at DESC, pr.request_id DESC
+      LIMIT 3;
     `;
     const recentRes = await query(recentSql);
+
+    // Highlight for the newest requisition, only once it is decided
+    // (APPROVED or REJECTED). Nothing is shown while it is still pending.
+    let latestDecision = null;
+    const latest = recentRes.rows[0];
+    if (latest && ['APPROVED', 'REJECTED'].includes(latest.status)) {
+      const decRes = await query(
+        `SELECT a.approver_role, a.remarks, u.name AS approver_name,
+                TO_CHAR(a.decided_at, 'DD Mon YYYY, HH12:MI AM') AS decided_at,
+                pr.subject, pr.approval_tier
+           FROM approvals a
+           JOIN purchase_requests pr ON pr.request_id = a.request_id
+           LEFT JOIN users u ON u.user_id = a.approver_id
+          WHERE a.request_id = $1 AND a.decision = $2
+          ORDER BY a.decided_at DESC, a.step_order DESC
+          LIMIT 1;`,
+        [latest.request_id, latest.status]
+      );
+      if (decRes.rows.length) {
+        latestDecision = { ...latest, ...decRes.rows[0] };
+      }
+    }
 
     res.json({
       success: true,
@@ -198,7 +232,80 @@ async function getStats(req, res, next) {
         totalUnits: parseInt(assetRes.rows[0].total_units, 10),
         myPendingApprovals
       },
-      recentRequests: recentRes.rows
+      recentRequests: recentRes.rows,
+      latestDecision
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+/**
+ * GET /api/dashboard/analytics
+ * Aggregates for the dashboard charts:
+ * - requisitions by status and by approval tier
+ * - average time from submission to final decision
+ * - lab-wise machine health (working / not working)
+ * - machines due for replacement (5+ years since bill date)
+ */
+async function getAnalytics(req, res, next) {
+  try {
+    const user = req.session.user;
+    const deptFilter = user.role === 'HOD' ? 'WHERE pr.dept_id = $1' : '';
+    const deptParams = user.role === 'HOD' ? [user.dept_id] : [];
+
+    const byStatus = await query(
+      `SELECT pr.status, COUNT(*)::int AS count
+         FROM purchase_requests pr ${deptFilter}
+        GROUP BY pr.status ORDER BY pr.status;`,
+      deptParams
+    );
+
+    const byTier = await query(
+      `SELECT COALESCE(pr.approval_tier, 'UNVALUED') AS tier, COUNT(*)::int AS count,
+              COALESCE(SUM(pr.total_amount), 0)::float AS value
+         FROM purchase_requests pr ${deptFilter}
+        GROUP BY 1 ORDER BY 1;`,
+      deptParams
+    );
+
+    const turnaround = await query(
+      `SELECT ROUND(AVG(EXTRACT(EPOCH FROM (last_decision - pr.created_at)) / 86400)::numeric, 1)::float AS avg_days,
+              COUNT(*)::int AS decided
+         FROM purchase_requests pr
+         JOIN LATERAL (
+           SELECT MAX(a.decided_at) AS last_decision FROM approvals a WHERE a.request_id = pr.request_id
+         ) ld ON true
+        WHERE pr.status IN ('APPROVED', 'REJECTED')
+        ${user.role === 'HOD' ? 'AND pr.dept_id = $1' : ''};`,
+      deptParams
+    );
+
+    const labHealth = await query(
+      `SELECT ${LAB_GROUP_SQL} AS lab_group,
+              COUNT(*) FILTER (WHERE condition IN ('GOOD', 'NEW', 'FAIR'))::int AS working,
+              COUNT(*) FILTER (WHERE condition = 'DAMAGED')::int AS not_working,
+              COUNT(*) FILTER (WHERE bill_date IS NOT NULL AND bill_date <= CURRENT_DATE - INTERVAL '5 years')::int AS due_replacement
+         FROM assets
+        WHERE condition <> 'DISPOSED'
+        GROUP BY 1
+        ORDER BY 1;`
+    );
+
+    const totals = labHealth.rows.reduce((acc, r) => {
+      acc.working += r.working;
+      acc.not_working += r.not_working;
+      acc.due_replacement += r.due_replacement;
+      return acc;
+    }, { working: 0, not_working: 0, due_replacement: 0 });
+
+    res.json({
+      success: true,
+      requestsByStatus: byStatus.rows,
+      requestsByTier: byTier.rows,
+      turnaround: turnaround.rows[0],
+      labHealth: labHealth.rows.filter(r => r.lab_group !== 'Other'),
+      assetTotals: totals
     });
   } catch (err) {
     next(err);
@@ -207,5 +314,6 @@ async function getStats(req, res, next) {
 
 module.exports = {
   getNotifications,
-  getStats
+  getStats,
+  getAnalytics
 };
