@@ -122,6 +122,11 @@ function renderSidebar(user, notifs) {
       title: 'Inventory & Registry',
       url: '/inventory.html',
       roles: ['HOD', 'COORDINATOR', 'REGISTRAR', 'VC', 'PC']
+    },
+    {
+      title: 'Inventory Activity',
+      url: '/inventory-activity.html',
+      roles: ['HOD', 'COORDINATOR', 'REGISTRAR', 'VC', 'PC']
     }
   ];
 

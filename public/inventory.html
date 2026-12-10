@@ -46,11 +46,11 @@
       font-size: 12px;
       font-weight: 600;
     }
-    .clickable-row {
+    .asset-row {
       cursor: pointer;
       transition: background 0.15s;
     }
-    .clickable-row:hover {
+    .asset-row:hover {
       background: #f1f5f9;
     }
 
@@ -195,7 +195,11 @@
           <h1 class="page-title">Inventory & Asset Registry</h1>
           <p class="page-subtitle">Department of Computer Science & Engineering &bull; Lab Desktop Machines</p>
         </div>
-        <div>
+        <div style="display: flex; gap: 10px;">
+          <a href="/inventory-activity.html" class="btn btn-secondary" style="font-weight: 700; padding: 9px 16px;" title="Every addition, edit and disposal, with who and when">📒 Activity Log</a>
+          <button type="button" id="btn-export-csv" class="btn btn-secondary" style="font-weight: 700; padding: 9px 16px;" title="Download the currently filtered list as a CSV file (opens in Excel)">
+            ⬇ Export CSV
+          </button>
           <button type="button" id="btn-open-add-asset" class="btn btn-primary" style="display: none; font-weight: 700; padding: 9px 18px;">
             + Add Asset Unit
           </button>
@@ -203,7 +207,7 @@
       </div>
 
       <!-- Quick Summary Cards -->
-      <div class="stats-grid" style="margin-bottom: 24px;">
+      <div class="stats-grid" style="margin-bottom: 24px; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));">
         <div class="stat-card">
           <div class="stat-label">Total Desktop PCs</div>
           <div class="stat-value" id="summary-total">286</div>
@@ -213,6 +217,11 @@
           <div class="stat-label">Operational (Working)</div>
           <div class="stat-value" id="summary-working" style="color: #15803d;">286</div>
           <div class="stat-desc">In active service</div>
+        </div>
+        <div class="stat-card" id="stat-card-due" style="cursor: pointer;" title="Click to list machines bought 5 or more years ago">
+          <div class="stat-label">Due for Replacement</div>
+          <div class="stat-value" id="summary-due" style="color: #c2410c;">-</div>
+          <div class="stat-desc">Bought 5+ years ago (from bill date)</div>
         </div>
         <div class="stat-card">
           <div class="stat-label">Academic Labs Tracked</div>
@@ -269,8 +278,17 @@
             <label class="filter-label" style="font-size: 12px; font-weight: 600; color: var(--text-subtle);">Status:</label>
             <select id="condition-select" class="filter-select">
               <option value="">All Statuses</option>
-              <option value="GOOD">Working (GOOD)</option>
+              <option value="WORKING">Working (Good / New / Fair)</option>
               <option value="DAMAGED">Not Working (DAMAGED)</option>
+              <option value="DISPOSED">Disposed (written off)</option>
+            </select>
+          </div>
+
+          <div class="filter-item">
+            <label class="filter-label" style="font-size: 12px; font-weight: 600; color: var(--text-subtle);">Age:</label>
+            <select id="age-select" class="filter-select">
+              <option value="">Any age</option>
+              <option value="old">5+ years (due for replacement)</option>
             </select>
           </div>
 
@@ -293,11 +311,11 @@
                 <th>Make & Model</th>
                 <th>Lab / Location</th>
                 <th>Supplier / Vendor</th>
-                <th>Inward Reg. No</th>
+                <th>ISR Entry No.</th>
                 <th>Unit Cost</th>
+                <th style="white-space: nowrap;" title="Years since the bill date">Age</th>
                 <th>Condition</th>
-                <th style="text-align: center; width: 70px;">Qty</th>
-                <th style="text-align: right; width: 140px;">Action</th>
+                <th style="text-align: right; width: 200px; white-space: nowrap;">Action</th>
               </tr>
             </thead>
             <tbody id="assets-tbody">
@@ -371,7 +389,7 @@
             <span class="spec-val" id="m-antivirus">-</span>
           </div>
           <div class="spec-item" style="grid-column: span 2; margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--border);">
-            <span class="spec-label" style="color: var(--brand-primary); font-weight: 700;">University Inward Register Provenance</span>
+            <span class="spec-label" style="color: var(--brand-primary); font-weight: 700;">Inventory Stock Register (ISR) Provenance</span>
           </div>
           <div class="spec-item">
             <span class="spec-label">Vendor / Supplier</span>
@@ -393,6 +411,18 @@
             <span class="spec-label">Remarks from Register</span>
             <span class="spec-val" id="m-remarks">-</span>
           </div>
+        </div>
+
+        <!-- Replacement shortcut (HOD only, for old or not-working machines) -->
+        <div id="m-replace-box" style="display: none; margin-top: 16px; padding: 12px 14px; background: #fff7ed; border: 1px solid #fdba74; border-radius: 6px; font-size: 12.5px; color: #9a3412;">
+          <span id="m-replace-reason">This machine is due for replacement.</span>
+          <a id="m-replace-btn" href="#" class="btn btn-primary btn-sm" style="margin-left: 8px; padding: 4px 10px; font-size: 11.5px;">♻ Raise Replacement Requisition</a>
+        </div>
+
+        <!-- Ledger history -->
+        <div style="margin-top: 18px; padding-top: 12px; border-top: 1px dashed var(--border);">
+          <div class="spec-label" style="color: var(--brand-primary); font-weight: 700; margin-bottom: 8px;">History (Asset Ledger)</div>
+          <ul class="history-list" id="m-history"><li>Loading…</li></ul>
         </div>
       </div>
     </div>
@@ -435,21 +465,28 @@
 
           <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; margin-bottom: 14px;">
             <div>
-              <label class="spec-label" style="margin-bottom: 4px; display: block;">Asset Code</label>
-              <input type="text" id="add-code" class="input" placeholder="Auto-generated if blank">
+              <!-- Add mode: number of units (one asset code each). Edit mode: the unit's code (read-only). -->
+              <div id="units-field">
+                <label class="spec-label" style="margin-bottom: 4px; display: block;">Number of Units *</label>
+                <input type="number" id="add-qty" class="input" value="1" min="1" max="100" step="1">
+              </div>
+              <div id="code-field" style="display: none;">
+                <label class="spec-label" style="margin-bottom: 4px; display: block;">Asset Code</label>
+                <input type="text" id="add-code" class="input" readonly style="background: #f1f5f9; font-family: monospace;">
+              </div>
             </div>
-            <div>
-              <label class="spec-label" style="margin-bottom: 4px; display: block;">Quantity (Units) *</label>
-              <input type="number" id="add-qty" class="input" value="1" min="1" required>
-            </div>
-            <div>
-              <label class="spec-label" style="margin-bottom: 4px; display: block;">Operating Condition</label>
-              <select id="add-condition" class="input">
+            <div style="grid-column: span 2;">
+              <label class="spec-label" style="margin-bottom: 4px; display: block;">Operating Condition *</label>
+              <select id="add-condition" class="input" required>
                 <option value="GOOD">Working (GOOD)</option>
                 <option value="DAMAGED">Not Working (DAMAGED)</option>
                 <option value="NEW">Brand New (NEW)</option>
+                <option value="FAIR">Working with minor issues (FAIR)</option>
               </select>
             </div>
+          </div>
+          <div id="units-hint" style="font-size: 11.5px; color: #475569; background: #f8fafc; border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; margin: -4px 0 14px 0;">
+            Each unit is one machine with its <strong>own asset code</strong>, generated automatically. Adding 3 units to Lab 4 creates 3 separate records with the next free codes (e.g. Lab4-PC7, Lab4-PC8, Lab4-PC9).
           </div>
 
           <!-- Section 2: Technical Specifications -->
@@ -459,94 +496,92 @@
             </div>
             <div style="display: grid; grid-template-columns: 1.2fr 1fr; gap: 10px; margin-bottom: 10px;">
               <div>
-                <label class="spec-label" style="margin-bottom: 4px; display: block;">Processor</label>
+                <label class="spec-label" style="margin-bottom: 4px; display: block;">Processor *</label>
                 <input type="text" id="add-processor" class="input" placeholder="e.g. Intel Core i5 10th Gen 3.10GHz">
               </div>
               <div>
-                <label class="spec-label" style="margin-bottom: 4px; display: block;">Generation</label>
+                <label class="spec-label" style="margin-bottom: 4px; display: block;">Generation *</label>
                 <input type="text" id="add-gen" class="input" placeholder="e.g. 10th Gen">
               </div>
             </div>
 
             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px;">
               <div>
-                <label class="spec-label" style="margin-bottom: 4px; display: block;">RAM &amp; Type</label>
+                <label class="spec-label" style="margin-bottom: 4px; display: block;">RAM &amp; Type *</label>
                 <input type="text" id="add-ram" class="input" placeholder="e.g. 8GB DDR4 2666MHz">
               </div>
               <div>
-                <label class="spec-label" style="margin-bottom: 4px; display: block;">Storage (HDD / SSD)</label>
+                <label class="spec-label" style="margin-bottom: 4px; display: block;">Storage (HDD / SSD) *</label>
                 <input type="text" id="add-hdd" class="input" placeholder="e.g. 1TB 7200 RPM HDD / 256GB SSD">
               </div>
             </div>
 
             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px;">
               <div>
-                <label class="spec-label" style="margin-bottom: 4px; display: block;">Monitor Specification</label>
+                <label class="spec-label" style="margin-bottom: 4px; display: block;">Monitor Specification *</label>
                 <input type="text" id="add-monitor" class="input" placeholder="e.g. 18.5&quot; Acer LED Monitor">
               </div>
               <div>
-                <label class="spec-label" style="margin-bottom: 4px; display: block;">Operating System</label>
+                <label class="spec-label" style="margin-bottom: 4px; display: block;">Operating System *</label>
                 <input type="text" id="add-os" class="input" placeholder="e.g. Windows 10 Pro 64-bit">
               </div>
             </div>
 
             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
               <div>
-                <label class="spec-label" style="margin-bottom: 4px; display: block;">Software Licensing</label>
-                <select id="add-licensed" class="input">
-                  <option value="true" selected>✔ Yes (Licensed Windows)</option>
+                <label class="spec-label" style="margin-bottom: 4px; display: block;">Software Licensing *</label>
+                <select id="add-licensed" class="input" required>
+                  <option value="" disabled>Select…</option>
+                  <option value="true">✔ Yes (Licensed Windows)</option>
                   <option value="false">✖ Unlicensed / Trial</option>
                 </select>
               </div>
               <div>
-                <label class="spec-label" style="margin-bottom: 4px; display: block;">Antivirus Protection</label>
-                <select id="add-antivirus" class="input">
-                  <option value="true" selected>✔ Active Antivirus Installed</option>
+                <label class="spec-label" style="margin-bottom: 4px; display: block;">Antivirus Protection *</label>
+                <select id="add-antivirus" class="input" required>
+                  <option value="" disabled>Select…</option>
+                  <option value="true">✔ Active Antivirus Installed</option>
                   <option value="false">✖ Not Installed</option>
                 </select>
               </div>
             </div>
           </div>
 
-          <!-- Section 3: Inward Stock Register & Procurement Provenance -->
+          <!-- Section 3: Inventory Stock Register & Procurement Provenance -->
           <div style="border-top: 1px dashed var(--border); padding-top: 12px; margin-top: 12px; margin-bottom: 10px;">
             <div style="font-size: 11.5px; font-weight: 700; color: var(--brand-primary); text-transform: uppercase; margin-bottom: 8px;">
-              3. Inward Stock Register &amp; Procurement Provenance
+              3. Inventory Stock Register (ISR) &amp; Procurement
             </div>
 
             <div style="display: grid; grid-template-columns: 1.5fr 1fr; gap: 10px; margin-bottom: 10px;">
               <div>
-                <label class="spec-label" style="margin-bottom: 4px; display: block;">Supplier / Vendor</label>
+                <label class="spec-label" style="margin-bottom: 4px; display: block;">Supplier / Vendor *</label>
                 <input type="text" id="add-vendor" class="input" placeholder="e.g. Pursuit Technologies Pvt Ltd">
               </div>
               <div>
-                <label class="spec-label" style="margin-bottom: 4px; display: block;">Inward Stock Register Entry #</label>
-                <input type="number" id="add-regno" class="input" placeholder="e.g. 296, 728">
+                <label class="spec-label" style="margin-bottom: 4px; display: block;" title="Inventory Stock Register">ISR Entry No. (Inventory Stock Register) *</label>
+                <input type="number" id="add-regno" class="input" placeholder="e.g. 296, 728" min="1" step="1">
               </div>
             </div>
 
             <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; margin-bottom: 10px;">
               <div>
-                <label class="spec-label" style="margin-bottom: 4px; display: block;">Invoice / Bill No.</label>
+                <label class="spec-label" style="margin-bottom: 4px; display: block;">Invoice / Bill No. *</label>
                 <input type="text" id="add-billno" class="input" placeholder="e.g. HBLINV266/21-22">
               </div>
               <div>
-                <label class="spec-label" style="margin-bottom: 4px; display: block;">Invoice / Bill Date</label>
+                <label class="spec-label" style="margin-bottom: 4px; display: block;">Invoice / Bill Date *</label>
                 <input type="date" id="add-billdate" class="input">
               </div>
               <div>
-                <label class="spec-label" style="margin-bottom: 4px; display: block;">Unit Cost (₹)</label>
-                <input type="number" id="add-cost" class="input" placeholder="e.g. 31828" min="0" step="0.01">
+                <label class="spec-label" style="margin-bottom: 4px; display: block;">Unit Cost (₹) *</label>
+                <input type="number" id="add-cost" class="input" placeholder="e.g. 31828" min="0.01" step="0.01">
               </div>
-            </div>
-
-            <div>
-              <label class="spec-label" style="margin-bottom: 4px; display: block;">Remarks from Stock Register</label>
-              <textarea id="add-remarks" class="input" rows="2" placeholder="e.g. Systems deployed for AI/ML lab practicals. Fully operational."></textarea>
             </div>
           </div>
 
-          <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px; border-top: 1px solid var(--border); padding-top: 14px;">
+          <div style="font-size: 11px; color: var(--text-subtle); margin-top: 12px;">* All fields are required when adding new units.</div>
+          <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 12px; border-top: 1px solid var(--border); padding-top: 14px;">
             <button type="button" id="btn-cancel-add-asset" class="btn btn-secondary">Cancel</button>
             <button type="submit" id="btn-submit-add-asset" class="btn btn-primary" style="font-weight: 700;">Save to Registry</button>
           </div>
