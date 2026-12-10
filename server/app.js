@@ -137,9 +137,11 @@ app.use('/api/*', (req, res) => {
 // Centralized error handling middleware
 // Catches all errors passed via next(err) and sends a consistent JSON response
 app.use((err, req, res, next) => {
-  console.error('[Server Error]', err);
-
   const status = err.status || 500;
+  if (status >= 500) {
+    console.error('[Server Error]', err);
+  }
+
   const message = status === 500
     ? 'An unexpected internal server error occurred.'
     : err.message;
@@ -154,6 +156,16 @@ app.use((err, req, res, next) => {
 
 // Start the HTTP server only if not in testing mode
 if (process.env.NODE_ENV !== 'test') {
+  // Bring the database schema up to date first. Migrations only ADD columns /
+  // constraints, so existing data is never touched. If the database is
+  // unreachable we still start, and the error is shown in the console.
+  const { runMigrations } = require('./migrate');
+  runMigrations()
+    .catch(err => console.error('[Migrate] Could not apply migrations:', err.message))
+    .finally(startServer);
+}
+
+function startServer() {
   app.listen(PORT, () => {
     console.log(`====================================================`);
     console.log(` KLE Tech Asset & Procurement System Server Running`);

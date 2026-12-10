@@ -14,6 +14,7 @@ require('dotenv').config();
 const path = require('path');
 const XLSX = require('xlsx');
 const { withTransaction } = require('../server/db');
+const { runMigrations } = require('../server/migrate');
 
 const REGISTER_ENTRIES = {
   REG_296: {
@@ -205,6 +206,9 @@ async function run() {
 
   console.log(`Parsed ${parsedAssets.length} assets with vendor mapping.`);
 
+  // Make sure the provenance columns exist (fresh setups from schema.sql)
+  await runMigrations({ log: () => {} });
+
   // Sync to PostgreSQL
   await withTransaction(async (client) => {
     await client.query('TRUNCATE TABLE assets RESTART IDENTITY CASCADE;');
@@ -231,7 +235,22 @@ async function run() {
         ]
       );
     }
-    console.log(`PostgreSQL updated: 286 assets mapped with register vendor & invoice fields!`);
+    // Opening balance in the asset ledger, so every machine's History panel
+    // shows where it came from. Recorded against the system administrator.
+    const actor = await client.query(
+      `SELECT user_id FROM users ORDER BY (role = 'ADMIN') DESC, (role = 'COORDINATOR') DESC, user_id LIMIT 1;`
+    );
+    if (actor.rows.length > 0) {
+      await client.query(
+        `INSERT INTO stock_transactions (asset_id, done_by, txn_type, quantity, from_dept_id, to_dept_id, remarks, details)
+         SELECT asset_id, $1, 'ADDITION', quantity, dept_id, dept_id,
+                'Opening balance imported from CSE Desktop Data register (24-09-2026)',
+                jsonb_build_object('source', 'CSE Desktop Data 24-09-2026.xlsx', 'isr_sl_no', register_sl_no, 'bill_no', bill_no)
+           FROM assets;`,
+        [actor.rows[0].user_id]
+      );
+    }
+    console.log(`PostgreSQL updated: ${parsedAssets.length} assets mapped with register vendor & invoice fields!`);
   });
 }
 

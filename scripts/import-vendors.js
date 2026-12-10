@@ -87,15 +87,20 @@ async function importVendors() {
   ];
 
   await withTransaction(async (client) => {
-    // Clean reload suppliers
-    await client.query('TRUNCATE TABLE suppliers RESTART IDENTITY CASCADE;');
+    // NOTE: this script used to run `TRUNCATE suppliers ... CASCADE`. Because
+    // suppliers -> purchase_orders -> goods_receipts -> assets are linked by
+    // foreign keys, that cascade silently wiped ALL lab machines and the stock
+    // ledger. It now only inserts vendors that are missing (safe to re-run).
 
-    // 1. Insert register historical suppliers first
+    // 1. Insert register historical suppliers first (if not already present)
     for (const s of registerSuppliers) {
-      await client.query(
-        `INSERT INTO suppliers (name, contact, address) VALUES ($1, $2, $3);`,
-        [s.name, s.contact, s.address]
-      );
+      const exists = await client.query('SELECT supplier_id FROM suppliers WHERE name ILIKE $1;', [s.name]);
+      if (exists.rows.length === 0) {
+        await client.query(
+          `INSERT INTO suppliers (name, contact, address) VALUES ($1, $2, $3);`,
+          [s.name, s.contact, s.address]
+        );
+      }
     }
 
     // 2. Insert the 68 official vendors from the document

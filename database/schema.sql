@@ -2,6 +2,15 @@
 -- KLE Tech - University IT Asset Inventory & Procurement Management System
 -- Database Schema (Normalized to 3NF from Chen ER Diagram)
 -- ============================================================================
+--
+--  !!! WARNING: THIS FILE RE-CREATES THE DATABASE FROM SCRATCH !!!
+--  It starts with DROP TABLE ... CASCADE, so running it on a working database
+--  ERASES every requisition, approval and lab machine.
+--
+--  * First-time setup only:   psql -d kle_asset_db -f database/schema.sql
+--  * Upgrading an existing DB: npm run migrate   (never deletes data; also runs
+--    automatically every time the server starts)
+-- ============================================================================
 
 -- Drop existing tables in reverse dependency order for clean re-creation
 DROP TABLE IF EXISTS stock_transactions CASCADE;
@@ -55,9 +64,16 @@ CREATE TABLE purchase_requests (
     justification TEXT NOT NULL,
     budget_details JSONB,
     total_amount NUMERIC(12, 2) NOT NULL DEFAULT 0.00 CHECK (total_amount >= 0),
-    status VARCHAR(30) NOT NULL DEFAULT 'UNDER_APPROVAL' 
-        CHECK (status IN ('UNDER_APPROVAL', 'APPROVED', 'REJECTED', 'ORDERED', 'PARTIALLY_RECEIVED', 'COMPLETED')),
-    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    status VARCHAR(30) NOT NULL DEFAULT 'UNDER_APPROVAL'
+        CONSTRAINT purchase_requests_status_check
+        CHECK (status IN ('UNDER_APPROVAL', 'RETURNED', 'APPROVED', 'REJECTED', 'ORDERED', 'PARTIALLY_RECEIVED', 'COMPLETED')),
+    ref_no VARCHAR(60),                                   -- KLE-TECH/INFOCELL/REQ/<year>/<id>
+    priority VARCHAR(10) NOT NULL DEFAULT 'NORMAL'
+        CONSTRAINT chk_pr_priority CHECK (priority IN ('NORMAL', 'URGENT')),
+    approval_tier VARCHAR(10)                             -- set by the Coordinator
+        CONSTRAINT chk_pr_tier CHECK (approval_tier IS NULL OR approval_tier IN ('TIER_1', 'TIER_2', 'TIER_3')),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
 -- ----------------------------------------------------------------------------
@@ -90,15 +106,16 @@ CREATE TABLE approvals (
     approver_id INT REFERENCES users(user_id) ON DELETE RESTRICT,
     approver_role VARCHAR(30) NOT NULL,
     step_order INT NOT NULL,
-    decision VARCHAR(20) NOT NULL DEFAULT 'PENDING' 
-        CHECK (decision IN ('PENDING', 'APPROVED', 'REJECTED')),
+    decision VARCHAR(20) NOT NULL DEFAULT 'PENDING'
+        CONSTRAINT approvals_decision_check
+        CHECK (decision IN ('PENDING', 'APPROVED', 'REJECTED', 'RETURNED')),
     remarks TEXT,
     decided_at TIMESTAMPTZ,
     PRIMARY KEY (request_id, approval_id),
     UNIQUE (request_id, step_order),
     CONSTRAINT chk_decision_consistency CHECK (
         (decision = 'PENDING') OR 
-        (decision IN ('APPROVED', 'REJECTED') AND approver_id IS NOT NULL AND decided_at IS NOT NULL)
+        (decision IN ('APPROVED', 'REJECTED', 'RETURNED') AND approver_id IS NOT NULL AND decided_at IS NOT NULL)
     )
 );
 
@@ -178,7 +195,13 @@ CREATE TABLE assets (
     condition VARCHAR(20) NOT NULL DEFAULT 'NEW'
         CHECK (condition IN ('NEW', 'GOOD', 'FAIR', 'DAMAGED', 'DISPOSED')),
     quantity INT NOT NULL CHECK (quantity >= 0),
-    specifications JSONB
+    specifications JSONB,
+    -- Inventory Stock Register (ISR) provenance
+    vendor_name VARCHAR(150),
+    bill_no VARCHAR(100),
+    bill_date DATE,
+    unit_cost NUMERIC(12, 2),
+    register_sl_no INT
 );
 
 -- ----------------------------------------------------------------------------
@@ -190,12 +213,17 @@ CREATE TABLE stock_transactions (
     txn_id SERIAL PRIMARY KEY,
     asset_id INT NOT NULL REFERENCES assets(asset_id) ON DELETE RESTRICT,
     done_by INT NOT NULL REFERENCES users(user_id) ON DELETE RESTRICT,
-    txn_type VARCHAR(20) NOT NULL 
-        CHECK (txn_type IN ('ADDITION', 'ISSUE', 'RETURN', 'TRANSFER', 'ADJUSTMENT', 'DISPOSAL')),
-    quantity INT NOT NULL CHECK (quantity <> 0),
+    txn_type VARCHAR(20) NOT NULL
+        CONSTRAINT stock_transactions_txn_type_check
+        CHECK (txn_type IN ('ADDITION', 'ISSUE', 'RETURN', 'TRANSFER', 'ADJUSTMENT', 'DISPOSAL', 'UPDATE')),
+    quantity INT NOT NULL
+        CONSTRAINT stock_transactions_quantity_check
+        CHECK (quantity <> 0 OR txn_type IN ('UPDATE', 'DISPOSAL')),
     from_dept_id INT REFERENCES departments(dept_id) ON DELETE SET NULL,
     to_dept_id INT REFERENCES departments(dept_id) ON DELETE SET NULL,
-    txn_date TIMESTAMPTZ NOT NULL DEFAULT now()
+    txn_date TIMESTAMPTZ NOT NULL DEFAULT now(),
+    remarks TEXT,
+    details JSONB          -- before/after snapshot for UPDATE entries
 );
 
 -- ----------------------------------------------------------------------------
@@ -225,3 +253,9 @@ CREATE INDEX idx_assets_type ON assets(type);
 CREATE INDEX idx_stock_txn_asset ON stock_transactions(asset_id);
 CREATE INDEX idx_stock_txn_date ON stock_transactions(txn_date);
 CREATE INDEX IF NOT EXISTS "IDX_session_expire" ON "session" ("expire");
+
+-- ----------------------------------------------------------------------------
+-- Remaining objects (unique ref_no index, append-only ledger trigger, extra
+-- indexes) are created by database/migrations/001_improvements.sql, which the
+-- server applies automatically on start-up.
+-- ----------------------------------------------------------------------------
