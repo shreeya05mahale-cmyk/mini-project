@@ -72,6 +72,19 @@
     .btn-reject:hover {
       background: #b91c1c;
     }
+    .btn-return {
+      background: #ffffff;
+      color: #6d28d9;
+      font-weight: 700;
+      border: 1.5px solid #8b5cf6;
+      padding: 8px 18px;
+      border-radius: 6px;
+      cursor: pointer;
+      margin-right: auto;
+    }
+    .btn-return:hover {
+      background: #f5f3ff;
+    }
     .scrutiny-docket {
       background: #f8fafc;
       border: 1px solid #cbd5e1;
@@ -96,7 +109,7 @@
       <!-- Role Info Banner -->
       <div id="role-info-banner" style="padding: 12px 18px; margin-bottom: 20px; background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 6px; font-size: 13px; color: #1e40af; display: flex; justify-content: space-between; align-items: center;">
         <div>
-          <strong>🏛️ Action Center:</strong> Showing requisitions currently queued at your hierarchy tier awaiting technical scrutiny or digital endorsement.
+          <strong>🏛️ Action Center:</strong> Showing requisitions currently queued at your hierarchy tier awaiting technical scrutiny or digital endorsement. <strong>Urgent</strong> requisitions are listed first, then the longest-waiting.
         </div>
       </div>
 
@@ -111,18 +124,17 @@
           <table class="data-table">
             <thead>
               <tr>
-                <th style="width: 10%;">Ref No.</th>
-                <th style="width: 15%;">Department</th>
-                <th style="width: 15%;">Initiated By</th>
-                <th style="width: 25%;">Subject / Justification</th>
-                <th style="width: 13%;">Total Valuation</th>
-                <th style="width: 10%;">Hierarchy Step</th>
+                <th style="width: 18%;">Ref No.</th>
+                <th style="width: 14%;">Department</th>
+                <th style="width: 28%;">Subject / Justification</th>
+                <th style="width: 12%;">Total Valuation</th>
+                <th style="width: 12%;">Hierarchy Step</th>
                 <th style="text-align: right; width: 12%;">Action</th>
               </tr>
             </thead>
             <tbody id="approvals-tbody">
               <tr>
-                <td colspan="7" style="text-align: center; padding: 32px; color: var(--text-subtle);">
+                <td colspan="6" style="text-align: center; padding: 32px; color: var(--text-subtle);">
                   Checking pending approval tasks...
                 </td>
               </tr>
@@ -169,7 +181,7 @@
               <label style="display: block; font-size: 12px; font-weight: 700; color: #1e3a8a; margin-bottom: 4px;">
                 Approval Hierarchy Tier *
               </label>
-              <select id="coordinator-tier-select" class="input" style="font-weight: 600;">
+              <select id="coordinator-tier-select" class="input" style="font-weight: 600;" title="Tiers below the one the cost requires are disabled. You may escalate to a higher tier.">
                 <option value="TIER_1">Tier 1 (≤ ₹50,000) &rarr; Registrar</option>
                 <option value="TIER_2">Tier 2 (₹50,001 - ₹2,00,000) &rarr; Registrar &rarr; VC</option>
                 <option value="TIER_3">Tier 3 (Above ₹2,00,000) &rarr; Registrar &rarr; VC &rarr; PC</option>
@@ -179,6 +191,9 @@
           
           <div id="coordinator-tier-hint" style="font-size: 11.5px; color: #15803d; font-weight: 600;">
             Selected Route: Coordinator &rarr; Registrar &rarr; Vice Chancellor
+          </div>
+          <div style="font-size: 11px; color: #64748b; margin-top: 4px;">
+            The cost sets the minimum tier. You may escalate to a higher tier, but not route below it.
           </div>
         </div>
 
@@ -194,18 +209,19 @@
             placeholder="e.g., Technical specifications verified against laboratory syllabus. Stock verified: 15 obsolete systems replaced. Recommended for procurement."
           ></textarea>
           <div style="font-size: 11px; color: #64748b; margin-top: 4px;">
-            * If rejecting, clear grounds for rejection are strictly mandatory and will be returned to the HOD.
+            * Remarks are mandatory to <strong>Reject</strong> (stops the requisition) or <strong>Return</strong> (HOD corrects it and resubmits).
           </div>
         </div>
 
         <!-- Hierarchy Forwarding Notice -->
         <div id="forwarding-notice" style="margin-top: 16px; padding: 10px 14px; background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 6px; font-size: 12px; color: #166534;">
-          <strong>Hierarchy Routing:</strong> Upon endorsement, your digital stamp will be recorded and the requisition will proceed to the next authority.
+          <span id="routing-note"><strong>Hierarchy Routing:</strong> Upon endorsement, your digital stamp will be recorded and the requisition will proceed to the next authority.</span>
         </div>
 
       </div>
 
       <div class="modal-footer">
+        <button type="button" id="btn-return-action" class="btn-return" title="Send back to the HOD to clarify or correct, without rejecting">↩ Return for Clarification</button>
         <button type="button" id="btn-reject-action" class="btn-reject">✕ Reject Requisition</button>
         <button type="button" id="btn-approve-action" class="btn-approve">✓ Endorse & Forward &rarr;</button>
       </div>
@@ -216,7 +232,25 @@
   <script src="/js/layout.js"></script>
   <script>
     let activeRequestId = null;
+    let activeIsFinal = false;   // true when this officer is the last signature for the tier
     let currentUserRole = '';
+    // Rows from the API, keyed by request id. Buttons pass only the id, so a
+    // justification containing quotes (e.g. "HOD's request") can no longer
+    // break the Scrutinize button.
+    const pendingById = new Map();
+
+    const TIER_RANK = { TIER_1: 1, TIER_2: 2, TIER_3: 3 };
+    const TIER_ROUTE_TEXT = {
+      TIER_1: 'Selected Route: Coordinator → Registrar',
+      TIER_2: 'Selected Route: Coordinator → Registrar → Vice Chancellor',
+      TIER_3: 'Selected Route: Coordinator → Registrar → Vice Chancellor → Pro Chancellor'
+    };
+
+    function minimumTierFor(cost) {
+      if (cost > 200000) return 'TIER_3';
+      if (cost > 50000) return 'TIER_2';
+      return 'TIER_1';
+    }
 
     document.addEventListener('DOMContentLoaded', async () => {
       const auth = await API.getCurrentUser();
@@ -237,17 +271,24 @@
 
       document.getElementById('btn-approve-action').addEventListener('click', () => submitDecision('APPROVED'));
       document.getElementById('btn-reject-action').addEventListener('click', () => submitDecision('REJECTED'));
+      document.getElementById('btn-return-action').addEventListener('click', () => submitDecision('RETURNED'));
+
+      document.getElementById('approvals-tbody').addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-scrutinize]');
+        if (btn) openDecisionModal(parseInt(btn.getAttribute('data-scrutinize'), 10));
+      });
     });
 
     async function loadPendingApprovals() {
       try {
         const res = await API.get('/api/approvals/pending');
         const tbody = document.getElementById('approvals-tbody');
+        pendingById.clear();
 
         if (!res.success || !res.approvals || res.approvals.length === 0) {
           tbody.innerHTML = `
             <tr>
-              <td colspan="7" style="text-align: center; padding: 36px; color: var(--text-subtle);">
+              <td colspan="6" style="text-align: center; padding: 36px; color: var(--text-subtle);">
                 ✓ All clear! There are no purchase requisitions currently awaiting your decision.
               </td>
             </tr>
@@ -256,35 +297,57 @@
           return;
         }
 
-        document.getElementById('pending-count-badge').textContent = `${res.approvals.length} actionable task(s)`;
+        res.approvals.forEach(a => pendingById.set(a.request_id, a));
+        const urgentCount = res.approvals.filter(a => a.priority === 'URGENT').length;
+        document.getElementById('pending-count-badge').textContent =
+          `${res.approvals.length} actionable task(s)${urgentCount ? ` • ${urgentCount} urgent` : ''}`;
 
-        tbody.innerHTML = res.approvals.map(a => `
+        tbody.innerHTML = res.approvals.map(a => {
+          const amt = Number(a.total_amount);
+          const valuation = amt > 0
+            ? `₹${amt.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`
+            : '<span style="color: var(--text-subtle); font-style: italic; font-size: 12px;">To be valued</span>';
+          const wait = a.days_waiting || 0;
+          const waitText = wait === 0 ? 'Arrived today' : `Waiting ${wait} day${wait > 1 ? 's' : ''}`;
+          return `
           <tr>
-            <td style="font-weight: 700; color: var(--brand-primary); font-family: monospace;">#REQ-${String(a.request_id).padStart(3, '0')}</td>
+            <td style="font-weight: 700; color: var(--brand-primary); font-family: monospace; font-size: 11px; white-space: nowrap;">
+              ${escapeHtml(a.ref_no || '#REQ-' + String(a.request_id).padStart(3, '0'))}
+              ${a.priority === 'URGENT' ? '<div style="margin-top: 4px;"><span class="priority-urgent">Urgent</span></div>' : ''}
+            </td>
             <td>${escapeHtml(a.dept_name)}</td>
-            <td>${escapeHtml(a.requested_by_name)}</td>
             <td style="max-width: 250px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="${escapeHtml(a.justification)}">
-              <strong>${escapeHtml(a.justification)}</strong>
+              <strong>${escapeHtml(a.subject || a.justification)}</strong>
               <div style="font-size: 11px; color: var(--text-subtle);">${escapeHtml(a.formatted_date)}</div>
             </td>
-            <td style="font-weight: 700; font-family: monospace;">₹${Number(a.total_amount).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
-            <td><span class="role-pill" style="font-size: 11px;">Step ${a.step_order}: ${escapeHtml(a.approver_role)}</span></td>
-            <td style="text-align: right; display: flex; gap: 6px; justify-content: flex-end;">
-              <a href="/request-detail.html?id=${a.request_id}" target="_blank" class="btn btn-secondary btn-sm" style="padding: 4px 8px; font-size: 11px;" title="View Full Letter">Letter ↗</a>
-              <button class="btn btn-primary btn-sm" style="padding: 4px 10px; font-size: 11px; font-weight: 700;" onclick="openDecisionModal(${a.request_id}, '${escapeHtml(a.justification)}', ${a.total_amount}, '${escapeHtml(a.dept_name)}', '${escapeHtml(a.requested_by_name)}')">Scrutinize</button>
+            <td style="font-weight: 700; font-family: monospace;">${valuation}</td>
+            <td>
+              <span class="role-pill" style="font-size: 11px; white-space: nowrap;">Step ${a.step_order}: ${escapeHtml(formatRole(a.approver_role))}</span>
+              <div class="wait-pill ${wait >= 3 ? 'wait-long' : ''}" style="margin-top: 4px;">${waitText}</div>
+            </td>
+            <td style="text-align: right;">
+              <div style="display: flex; gap: 6px; justify-content: flex-end;">
+                <a href="/request-detail.html?id=${a.request_id}" target="_blank" class="btn btn-secondary btn-sm" style="padding: 4px 8px; font-size: 11px;" title="View Full Letter">Letter ↗</a>
+                <button class="btn btn-primary btn-sm" style="padding: 4px 10px; font-size: 11px; font-weight: 700;" data-scrutinize="${a.request_id}">Scrutinize</button>
+              </div>
             </td>
           </tr>
-        `).join('');
+        `;
+        }).join('');
 
       } catch (err) {
         console.error(err);
       }
     }
 
-    window.openDecisionModal = function(reqId, justification, total, dept, submitter) {
+    function openDecisionModal(reqId) {
+      const row = pendingById.get(reqId);
+      if (!row) return;
       activeRequestId = reqId;
-      document.getElementById('modal-title').textContent = `Scrutiny for Requisition #REQ-${String(reqId).padStart(3, '0')}`;
-      
+      const total = Number(row.total_amount);
+
+      document.getElementById('modal-title').textContent = `Scrutiny for Requisition ${row.ref_no || '#REQ-' + String(reqId).padStart(3, '0')}`;
+
       const roleTitles = {
         COORDINATOR: 'InfoCell Coordinator (Technical Scrutiny)',
         REGISTRAR: 'University Registrar (Administrative Clearance)',
@@ -292,82 +355,90 @@
         PC: 'Pro Chancellor (Final Institutional Clearance)'
       };
 
-      const valuationText = (total && Number(total) > 0)
-        ? `₹${Number(total).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`
+      const valuationText = total > 0
+        ? `₹${total.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`
         : '<span style="color: #64748b; font-style: italic;">To be estimated by InfoCell Coordinator</span>';
 
       document.getElementById('modal-summary').innerHTML = `
         <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px;">
-          <div><strong>Department:</strong> ${escapeHtml(dept)}</div>
-          <div><strong>Initiator:</strong> ${escapeHtml(submitter)}</div>
+          <div><strong>Department:</strong> ${escapeHtml(row.dept_name)}</div>
+          <div><strong>Initiator:</strong> ${escapeHtml(row.requested_by_name)}</div>
         </div>
-        <div style="margin-bottom: 8px;"><strong>Subject / Justification:</strong> ${escapeHtml(justification)}</div>
+        ${row.priority === 'URGENT' ? '<div style="margin-bottom: 8px;"><span class="priority-urgent">Urgent requisition</span></div>' : ''}
+        <div style="margin-bottom: 8px;"><strong>Subject / Justification:</strong> ${escapeHtml(row.justification)}</div>
         <div style="font-size: 13.5px; font-weight: 700; color: #0f172a;">
           Total Valuation: ${valuationText}
         </div>
         <div style="margin-top: 10px; font-size: 11px; color: #2563eb;">
-          Acting as: <strong>${roleTitles[currentUserRole] || currentUserRole}</strong>
+          Acting as: <strong>${roleTitles[currentUserRole] || escapeHtml(currentUserRole)}</strong>
+          &bull; <a href="/request-detail.html?id=${reqId}" target="_blank">Open full letter ↗</a>
         </div>
       `;
 
-      // InfoCell Coordinator specific cost/tier section
       const coordSection = document.getElementById('coordinator-cost-tier-section');
       if (currentUserRole === 'COORDINATOR') {
         coordSection.style.display = 'block';
         const costInput = document.getElementById('coordinator-cost-input');
         const tierSelect = document.getElementById('coordinator-tier-select');
-        const hintEl = document.getElementById('coordinator-tier-hint');
 
-        costInput.value = (total && Number(total) > 0) ? total : '180000';
-        updateTierFromCost();
-
-        costInput.oninput = updateTierFromCost;
+        // Previous valuation (e.g. a resubmitted requisition) is offered as a starting point
+        costInput.value = total > 0 ? total : '';
+        costInput.oninput = () => syncTierWithCost(true);
         tierSelect.onchange = updateHintFromTier;
-
-        function updateTierFromCost() {
-          const c = parseFloat(costInput.value) || 0;
-          if (c <= 50000) {
-            tierSelect.value = 'TIER_1';
-            hintEl.textContent = 'Selected Route: Coordinator → Registrar';
-          } else if (c <= 200000) {
-            tierSelect.value = 'TIER_2';
-            hintEl.textContent = 'Selected Route: Coordinator → Registrar → Vice Chancellor';
-          } else {
-            tierSelect.value = 'TIER_3';
-            hintEl.textContent = 'Selected Route: Coordinator → Registrar → Vice Chancellor → Pro Chancellor';
-          }
-        }
-
-        function updateHintFromTier() {
-          const t = tierSelect.value;
-          if (t === 'TIER_1') {
-            hintEl.textContent = 'Selected Route: Coordinator → Registrar';
-          } else if (t === 'TIER_2') {
-            hintEl.textContent = 'Selected Route: Coordinator → Registrar → Vice Chancellor';
-          } else {
-            hintEl.textContent = 'Selected Route: Coordinator → Registrar → Vice Chancellor → Pro Chancellor';
-          }
-        }
+        syncTierWithCost(true);
       } else {
         coordSection.style.display = 'none';
       }
 
-      // Set recommended default remarks for quick viva demonstration
       const remarksInput = document.getElementById('decision-remarks');
-      if (currentUserRole === 'COORDINATOR') {
-        remarksInput.value = 'Technical specifications and lab requirements scrutinized. Approved and forwarded.';
-      } else if (currentUserRole === 'REGISTRAR') {
-        remarksInput.value = 'Budget head verified and administrative approval granted.';
-      } else if (currentUserRole === 'VC') {
-        remarksInput.value = 'Approved for procurement as recommended.';
-      } else if (currentUserRole === 'PC') {
-        remarksInput.value = 'Institutional endorsement granted. Forwarded for purchase order execution.';
+      const defaults = {
+        COORDINATOR: 'Technical specifications and lab requirements scrutinized. Approved and forwarded.',
+        REGISTRAR: 'Budget head verified and administrative approval granted.',
+        VC: 'Approved for procurement as recommended.',
+        PC: 'Final institutional approval granted.'
+      };
+      remarksInput.value = defaults[currentUserRole] || '';
+
+      // Final signature for this tier? Then it is "Grant Final Approval", not "Forward".
+      activeIsFinal = row.is_final_step === true;
+      const tierNames = { TIER_1: 'Tier 1', TIER_2: 'Tier 2', TIER_3: 'Tier 3' };
+      const approveBtn = document.getElementById('btn-approve-action');
+      const routingNote = document.getElementById('routing-note');
+      if (activeIsFinal) {
+        approveBtn.textContent = '✓ Grant Final Approval';
+        routingNote.innerHTML = `<strong>Final Authority:</strong> You are the last signatory for this ${tierNames[row.approval_tier] || ''} requisition. Approving marks it <strong>APPROVED</strong>; it is not forwarded to anyone else.`;
       } else {
-        remarksInput.value = '';
+        approveBtn.textContent = '✓ Endorse & Forward →';
+        routingNote.innerHTML = '<strong>Hierarchy Routing:</strong> Upon endorsement, your digital stamp will be recorded and the requisition will proceed to the next authority.';
       }
 
       document.getElementById('decision-modal').style.display = 'flex';
-    };
+    }
+    window.openDecisionModal = openDecisionModal;
+
+    // Disable tiers below the cost's minimum; auto-select the minimum when the cost changes
+    function syncTierWithCost(selectMinimum) {
+      const costInput = document.getElementById('coordinator-cost-input');
+      const tierSelect = document.getElementById('coordinator-tier-select');
+      const cost = parseFloat(costInput.value) || 0;
+      const minTier = minimumTierFor(cost);
+      Array.from(tierSelect.options).forEach(opt => {
+        opt.disabled = TIER_RANK[opt.value] < TIER_RANK[minTier];
+      });
+      if (selectMinimum || TIER_RANK[tierSelect.value] < TIER_RANK[minTier]) {
+        tierSelect.value = minTier;
+      }
+      updateHintFromTier();
+    }
+
+    function updateHintFromTier() {
+      const tierSelect = document.getElementById('coordinator-tier-select');
+      const cost = parseFloat(document.getElementById('coordinator-cost-input').value) || 0;
+      const minTier = minimumTierFor(cost);
+      let text = TIER_ROUTE_TEXT[tierSelect.value];
+      if (cost > 0 && tierSelect.value !== minTier) text += '  (escalated above the cost-based tier)';
+      document.getElementById('coordinator-tier-hint').textContent = text;
+    }
 
     function closeDecisionModal() {
       document.getElementById('decision-modal').style.display = 'none';
@@ -382,39 +453,37 @@
         alert('Institutional Requirement: Please enter detailed remarks explaining the grounds for rejection.');
         return;
       }
+      if (decision === 'RETURNED' && !remarks) {
+        alert('Please describe what the HOD needs to clarify or correct before resubmitting.');
+        document.getElementById('decision-remarks').focus();
+        return;
+      }
 
-      let estimatedCost = 0;
-      let selectedTier = '';
+      const payload = { decision, remarks };
 
       if (currentUserRole === 'COORDINATOR' && decision === 'APPROVED') {
-        estimatedCost = parseFloat(document.getElementById('coordinator-cost-input').value) || 0;
-        selectedTier = document.getElementById('coordinator-tier-select').value;
-
-        if (estimatedCost <= 0) {
+        const estimatedCost = parseFloat(document.getElementById('coordinator-cost-input').value);
+        if (!(estimatedCost > 0)) {
           alert('Please enter a valid estimated valuation (₹) for this requisition.');
           document.getElementById('coordinator-cost-input').focus();
           return;
         }
+        payload.estimated_cost = estimatedCost;
+        payload.tier = document.getElementById('coordinator-tier-select').value;
       }
 
-      const confirmMsg = decision === 'APPROVED' 
-        ? 'Are you sure you want to endorse and forward this requisition?' 
-        : 'Are you sure you want to REJECT this requisition? This will halt the hierarchy and notify the HOD.';
+      const confirmMsg = {
+        APPROVED: activeIsFinal
+          ? 'Grant FINAL approval? The requisition will be marked APPROVED.'
+          : 'Are you sure you want to endorse and forward this requisition to the next authority?',
+        REJECTED: 'Are you sure you want to REJECT this requisition? This will halt the hierarchy and notify the HOD.',
+        RETURNED: 'Return this requisition to the HOD for clarification? It will come back to the InfoCell Coordinator after the HOD resubmits.'
+      }[decision];
 
       if (!confirm(confirmMsg)) return;
 
       try {
-        const payload = {
-          decision,
-          remarks
-        };
-        if (currentUserRole === 'COORDINATOR' && decision === 'APPROVED') {
-          payload.estimated_cost = estimatedCost;
-          payload.tier = selectedTier;
-        }
-
         const res = await API.post(`/api/approvals/${activeRequestId}/decision`, payload);
-
         if (res.success) {
           alert(`Official Decision Recorded!\n\n${res.message}`);
           closeDecisionModal();
