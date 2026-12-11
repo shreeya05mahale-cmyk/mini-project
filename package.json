@@ -7,7 +7,11 @@
     "start": "node server/app.js",
     "seed": "node scripts/seed.js",
     "clear:data": "node scripts/clear-operational-data.js",
-    "test:concurrency": "node scripts/concurrency-test.js"
+    "test:concurrency": "node scripts/concurrency-test.js",
+    "migrate": "node server/migrate.js",
+    "restore:inventory": "node scripts/restore-inventory.js",
+    "test:improvements": "node scripts/test-improvements.js",
+    "test:all": "node scripts/test-e2e-suite.js && node scripts/test-inventory-rbac.js && node scripts/test-workflow.js && node scripts/verify-letter-workflow.js && node scripts/test-improvements.js && node scripts/concurrency-test.js"
   },
   "dependencies": {
     "bcrypt": "^5.1.1",

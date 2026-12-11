@@ -5,7 +5,8 @@
 const express = require('express');
 const router = express.Router();
 const requestController = require('../controllers/requestController');
-const { requireLogin } = require('../middleware/auth');
+const { requireLogin, requireRole } = require('../middleware/auth');
+const { validateIdParam } = require('../middleware/validate');
 
 router.use(requireLogin);
 
@@ -68,6 +69,36 @@ router.get('/next-ref', requestController.getNextRef);
  *       200:
  *         description: Detailed purchase request
  */
-router.get('/:id', requestController.getRequestDetail);
+router.get('/:id', validateIdParam('id'), requestController.getRequestDetail);
+
+/**
+ * @swagger
+ * /api/requests/{id}/resubmit:
+ *   put:
+ *     summary: HOD revises a RETURNED requisition and resubmits it to the Coordinator
+ *     tags: [Requests]
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: integer
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               justification: { type: string }
+ *               priority: { type: string, enum: [NORMAL, URGENT] }
+ *               items: { type: array, items: { type: object } }
+ *     responses:
+ *       200:
+ *         description: Requisition back in UNDER_APPROVAL with a fresh Coordinator step
+ *       409:
+ *         description: Requisition is not in RETURNED state
+ */
+router.put('/:id/resubmit', requireRole('HOD'), validateIdParam('id'), requestController.resubmitRequest);
 
 module.exports = router;

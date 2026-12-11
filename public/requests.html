@@ -20,12 +20,38 @@
         </div>
       </div>
 
-      <!-- Rejection Notification for HOD -->
-      <div id="hod-rejection-alert" style="display: none; padding: 14px 18px; margin-bottom: 20px; background: #fef2f2; border: 1.5px solid #f87171; border-radius: 6px; color: #991b1b; font-size: 13px;">
-        <div style="display: flex; align-items: center; justify-content: space-between;">
-          <div>
-            <strong>⚠️ Departmental Notice:</strong> One or more of your requisitions was <strong>REJECTED</strong> during scrutiny. Please open the letter to view the committee/coordinator remarks and grounds.
-          </div>
+      <!-- Returned-for-clarification notice for HOD -->
+      <div id="hod-returned-alert" style="display: none; padding: 14px 18px; margin-bottom: 20px; background: #f5f3ff; border: 1.5px solid #a78bfa; border-radius: 6px; color: #5b21b6; font-size: 13px;">
+        <strong>↩ Action needed:</strong> <span id="hod-returned-text">One or more requisitions were returned for clarification.</span>
+        Open the letter, read the remarks, then use <strong>Revise &amp; Resubmit</strong>.
+      </div>
+
+      <!-- Search & Filters -->
+      <div class="card" style="padding: 14px 18px; margin-bottom: 18px;">
+        <div class="toolbar-row">
+          <input type="text" id="req-search" class="search-input" placeholder="Search ref no, subject, department..." style="flex: 1; min-width: 220px;">
+          <select id="req-status" class="filter-select">
+            <option value="">All statuses</option>
+            <option value="UNDER_APPROVAL">Under approval</option>
+            <option value="RETURNED">Returned for clarification</option>
+            <option value="APPROVED">Approved</option>
+            <option value="REJECTED">Rejected</option>
+          </select>
+          <select id="req-tier" class="filter-select">
+            <option value="">All tiers</option>
+            <option value="UNVALUED">Awaiting valuation</option>
+            <option value="TIER_1">Tier 1 (≤ ₹50,000)</option>
+            <option value="TIER_2">Tier 2 (₹50,001 – ₹2,00,000)</option>
+            <option value="TIER_3">Tier 3 (&gt; ₹2,00,000)</option>
+          </select>
+          <select id="req-priority" class="filter-select">
+            <option value="">Any priority</option>
+            <option value="URGENT">Urgent only</option>
+            <option value="NORMAL">Normal only</option>
+          </select>
+          <label style="font-size: 12px; color: var(--text-subtle);">From <input type="date" id="req-from" class="filter-select"></label>
+          <label style="font-size: 12px; color: var(--text-subtle);">To <input type="date" id="req-to" class="filter-select"></label>
+          <button type="button" id="req-reset" class="btn btn-secondary btn-sm">Reset</button>
         </div>
       </div>
 
@@ -40,18 +66,17 @@
           <table class="data-table">
             <thead>
               <tr>
-                <th style="width: 8%;">Ref No.</th>
+                <th style="width: 18%;">Ref No.</th>
                 <th style="width: 15%;">Department</th>
-                <th style="width: 14%;">Submitted By</th>
-                <th style="width: 25%;">Subject / Purpose</th>
-                <th style="width: 13%;">Total Valuation</th>
-                <th style="width: 11%;">Status</th>
-                <th style="text-align: right; width: 14%;">Action</th>
+                <th style="width: 28%;">Subject / Purpose</th>
+                <th style="width: 12%;">Total Valuation</th>
+                <th style="width: 13%;">Status / Stage</th>
+                <th style="text-align: right; width: 11%;">Action</th>
               </tr>
             </thead>
             <tbody id="requests-tbody">
               <tr>
-                <td colspan="7" style="text-align: center; padding: 32px; color: var(--text-subtle);">
+                <td colspan="6" style="text-align: center; padding: 32px; color: var(--text-subtle);">
                   Loading purchase requisitions...
                 </td>
               </tr>
@@ -66,71 +91,135 @@
   <script src="/js/api.js"></script>
   <script src="/js/layout.js"></script>
   <script>
+    let allRequests = [];
+    let currentRole = '';
+
+    const STATUS_META = {
+      UNDER_APPROVAL: { label: 'Under Approval', cls: 'status-pending' },
+      RETURNED: { label: 'Returned', cls: 'status-returned' },
+      APPROVED: { label: 'Approved', cls: 'status-approved' },
+      REJECTED: { label: 'Rejected', cls: 'status-rejected' }
+    };
+
     document.addEventListener('DOMContentLoaded', async () => {
       try {
         const auth = await API.getCurrentUser();
-        if (auth.user.role === 'HOD') {
+        currentRole = auth.user.role;
+        if (currentRole === 'HOD') {
           document.getElementById('header-action-container').innerHTML = `
             <a href="/request-new.html" class="btn btn-primary">+ Submit Requisition Letter</a>
           `;
         }
 
+        // Allow deep links such as /requests.html?status=RETURNED
+        const params = new URLSearchParams(window.location.search);
+        if (params.get('status')) document.getElementById('req-status').value = params.get('status');
+
         const res = await API.get('/api/requests');
-        const tbody = document.getElementById('requests-tbody');
+        allRequests = (res.success && res.requests) ? res.requests : [];
 
-        if (!res.success || !res.requests || res.requests.length === 0) {
-          tbody.innerHTML = `
-            <tr>
-              <td colspan="7" style="text-align: center; padding: 36px; color: var(--text-subtle);">
-                No purchase requisitions found. Click <strong>"+ Submit Requisition Letter"</strong> to initiate one.
-              </td>
-            </tr>
-          `;
-          return;
+        if (currentRole === 'HOD') {
+          const returned = allRequests.filter(r => r.status === 'RETURNED');
+          if (returned.length) {
+            document.getElementById('hod-returned-text').textContent =
+              `${returned.length} requisition${returned.length > 1 ? 's were' : ' was'} returned for clarification (${returned.map(r => r.ref_no).join(', ')}).`;
+            document.getElementById('hod-returned-alert').style.display = 'block';
+          }
         }
 
-        document.getElementById('requests-count').textContent = `Showing ${res.requests.length} requests`;
+        ['req-search', 'req-status', 'req-tier', 'req-priority', 'req-from', 'req-to'].forEach(id => {
+          document.getElementById(id).addEventListener(id === 'req-search' ? 'input' : 'change', render);
+        });
+        document.getElementById('req-reset').addEventListener('click', () => {
+          ['req-search', 'req-status', 'req-tier', 'req-priority', 'req-from', 'req-to'].forEach(id => { document.getElementById(id).value = ''; });
+          render();
+        });
 
-        // Check if any request is rejected
-        const hasRejected = res.requests.some(r => r.status === 'REJECTED');
-        if (hasRejected && auth.user.role === 'HOD') {
-          document.getElementById('hod-rejection-alert').style.display = 'block';
-        }
-
-        tbody.innerHTML = res.requests.map(r => {
-          let badgeClass = 'status-pending';
-          if (r.status === 'APPROVED') badgeClass = 'status-approved';
-          else if (r.status === 'REJECTED') badgeClass = 'status-rejected';
-
-          const titleText = r.subject || r.justification;
-
-          const amt = parseFloat(r.total_amount);
-          const valuationDisplay = (isNaN(amt) || amt <= 0)
-            ? '<span style="color: var(--text-subtle); font-style: italic; font-size: 12px;">Pending Scrutiny</span>'
-            : `₹${amt.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`;
-
-          return `
-            <tr>
-              <td style="font-weight: 700; color: var(--brand-primary); font-family: monospace;">#REQ-${String(r.request_id).padStart(3, '0')}</td>
-              <td>${escapeHtml(r.dept_name)}</td>
-              <td>${escapeHtml(r.requested_by_name)}</td>
-              <td style="max-width: 280px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="${escapeHtml(titleText)}">
-                <strong>${escapeHtml(titleText)}</strong>
-                <div style="font-size: 11px; color: var(--text-subtle);">${escapeHtml(r.formatted_date)}</div>
-              </td>
-              <td style="font-weight: 700; font-family: monospace;">${valuationDisplay}</td>
-              <td><span class="status-badge ${badgeClass}">${escapeHtml(r.status.replace('_', ' '))}</span></td>
-              <td style="text-align: right;">
-                <a href="/request-detail.html?id=${r.request_id}" class="btn btn-secondary btn-sm" style="padding: 4px 10px; font-size: 11px;">View Letter &rarr;</a>
-              </td>
-            </tr>
-          `;
-        }).join('');
-
+        render();
       } catch (err) {
         console.error(err);
       }
     });
+
+    function render() {
+      const tbody = document.getElementById('requests-tbody');
+      const q = document.getElementById('req-search').value.trim().toLowerCase();
+      const status = document.getElementById('req-status').value;
+      const tier = document.getElementById('req-tier').value;
+      const priority = document.getElementById('req-priority').value;
+      const from = document.getElementById('req-from').value;
+      const to = document.getElementById('req-to').value;
+
+      const rows = allRequests.filter(r => {
+        if (status && r.status !== status) return false;
+        if (tier && (r.approval_tier || 'UNVALUED') !== tier) return false;
+        if (priority && r.priority !== priority) return false;
+        const day = (r.created_at || '').slice(0, 10);
+        if (from && day < from) return false;
+        if (to && day > to) return false;
+        if (q) {
+          const hay = [r.ref_no, r.subject, r.justification, r.dept_name].join(' ').toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+
+      document.getElementById('requests-count').textContent =
+        rows.length === allRequests.length ? `Showing ${rows.length} requests` : `Showing ${rows.length} of ${allRequests.length} requests`;
+
+      if (allRequests.length === 0) {
+        tbody.innerHTML = `
+          <tr>
+            <td colspan="6" style="text-align: center; padding: 36px; color: var(--text-subtle);">
+              No purchase requisitions found.${currentRole === 'HOD' ? ' Click <strong>"+ Submit Requisition Letter"</strong> to initiate one.' : ''}
+            </td>
+          </tr>`;
+        return;
+      }
+      if (rows.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="6" style="text-align: center; padding: 30px; color: var(--text-subtle);">No requisitions match these filters.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = rows.map(r => {
+        const meta = STATUS_META[r.status] || { label: r.status.replace(/_/g, ' '), cls: 'status-pending' };
+        const titleText = r.subject || r.justification;
+        const amt = parseFloat(r.total_amount);
+        const valuationDisplay = (isNaN(amt) || amt <= 0)
+          ? '<span style="color: var(--text-subtle); font-style: italic; font-size: 12px;">Pending Scrutiny</span>'
+          : `₹${amt.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`;
+        const tierText = r.approval_tier ? `<div style="font-size: 10.5px; color: var(--text-subtle);">${r.approval_tier.replace('_', ' ')}</div>` : '';
+
+        let stage = '';
+        if (r.status === 'UNDER_APPROVAL' && r.pending_with) stage = `With ${formatRole(r.pending_with)}`;
+        else if (r.status === 'RETURNED') stage = 'Awaiting HOD revision';
+
+        const isOwnReturned = currentRole === 'HOD' && r.status === 'RETURNED';
+        const action = isOwnReturned
+          ? `<a href="/request-new.html?edit=${r.request_id}" class="btn btn-primary btn-sm" style="padding: 4px 10px; font-size: 11px; white-space: nowrap;">Revise &amp; Resubmit</a>`
+          : `<a href="/request-detail.html?id=${r.request_id}" class="btn btn-secondary btn-sm" style="padding: 4px 10px; font-size: 11px; white-space: nowrap;">View Letter &rarr;</a>`;
+
+        return `
+          <tr>
+            <td style="font-weight: 700; color: var(--brand-primary); font-family: monospace; font-size: 11px; white-space: nowrap;">
+              ${escapeHtml(r.ref_no || '#REQ-' + String(r.request_id).padStart(3, '0'))}
+              ${r.priority === 'URGENT' ? '<div style="margin-top: 4px;"><span class="priority-urgent">Urgent</span></div>' : ''}
+            </td>
+            <td>${escapeHtml(r.dept_name)}</td>
+            <td style="max-width: 280px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="${escapeHtml(titleText)}">
+              <strong>${escapeHtml(titleText)}</strong>
+              <div style="font-size: 11px; color: var(--text-subtle);">${escapeHtml(r.formatted_date)} &bull; ${r.item_count} item${r.item_count === 1 ? '' : 's'}</div>
+            </td>
+            <td style="font-weight: 700; font-family: monospace;">${valuationDisplay}${tierText}</td>
+            <td>
+              <span class="status-badge ${meta.cls}">${escapeHtml(meta.label)}</span>
+              ${stage ? `<div style="font-size: 11px; color: var(--text-subtle); margin-top: 3px;">${escapeHtml(stage)}</div>` : ''}
+            </td>
+            <td style="text-align: right;">${action}</td>
+          </tr>
+        `;
+      }).join('');
+    }
   </script>
 </body>
 </html>

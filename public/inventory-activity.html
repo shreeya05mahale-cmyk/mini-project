@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Inventory Activity - KLE Tech Asset & Procurement</title>
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .act-type {
+      display: inline-block;
+      padding: 3px 10px;
+      border-radius: 12px;
+      font-size: 11.5px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .act-ADDITION   { background: #dbeafe; color: #1d4ed8; }
+    .act-UPDATE     { background: #fef3c7; color: #b45309; }
+    .act-DISPOSAL   { background: #e2e8f0; color: #334155; }
+    .act-ADJUSTMENT { background: #ede9fe; color: #6d28d9; }
+    .change-line { font-size: 11.5px; color: #475569; }
+    .change-line strong { color: #0f172a; }
+  </style>
+</head>
+<body>
+  <div id="app-container" class="app-wrapper">
+    <main class="app-main">
+
+      <div class="page-header">
+        <div>
+          <h1 class="page-title">Inventory Activity</h1>
+          <p class="page-subtitle">Every change made to the lab inventory: what changed, when, and by whom</p>
+        </div>
+        <div>
+          <a href="/inventory.html" class="btn btn-secondary">&larr; Back to Inventory</a>
+        </div>
+      </div>
+
+      <div style="padding: 12px 16px; margin-bottom: 20px; background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 6px; color: #1e40af; font-size: 13px;">
+        <strong>📒 Asset Ledger:</strong> Entries are written automatically whenever the InfoCell Coordinator adds, edits or disposes a machine.
+        The ledger is <strong>append-only</strong>: the database refuses to edit or delete any entry, so this history cannot be altered.
+      </div>
+
+      <!-- Summary -->
+      <div class="stats-grid" style="margin-bottom: 22px; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));">
+        <div class="stat-card">
+          <div class="stat-label">Units Added</div>
+          <div class="stat-value" id="sum-added" style="color: #1d4ed8;">-</div>
+          <div class="stat-desc">Registered from the UI</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Edits</div>
+          <div class="stat-value" id="sum-edited" style="color: #b45309;">-</div>
+          <div class="stat-desc">Specification / location / condition changes</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Disposed</div>
+          <div class="stat-value" id="sum-disposed" style="color: #334155;">-</div>
+          <div class="stat-desc">Units written off</div>
+        </div>
+      </div>
+
+      <!-- Filters -->
+      <div class="card" style="padding: 14px 18px; margin-bottom: 18px;">
+        <div class="toolbar-row">
+          <input type="text" id="act-search" class="search-input" placeholder="Search asset code, model, person, remarks..." style="flex: 1; min-width: 220px;">
+          <select id="act-type" class="filter-select">
+            <option value="">All actions</option>
+            <option value="ADDITION">Added</option>
+            <option value="UPDATE">Edited</option>
+            <option value="DISPOSAL">Disposed</option>
+          </select>
+          <label style="font-size: 12px; color: var(--text-subtle);">From <input type="date" id="act-from" class="filter-select"></label>
+          <label style="font-size: 12px; color: var(--text-subtle);">To <input type="date" id="act-to" class="filter-select"></label>
+          <label style="font-size: 12px; color: var(--text-subtle); display: flex; align-items: center; gap: 6px;">
+            <input type="checkbox" id="act-import"> Show Excel import entries
+          </label>
+          <button type="button" id="act-reset" class="btn btn-secondary btn-sm">Reset</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px;">
+          <h2 class="card-title" style="margin-bottom: 0;">Activity Log</h2>
+          <span id="act-count" style="font-size: 12px; color: var(--text-subtle);">Loading…</span>
+        </div>
+        <div class="table-responsive">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th style="width: 15%;">When</th>
+                <th style="width: 10%;">Action</th>
+                <th style="width: 18%;">Asset</th>
+                <th>What changed</th>
+                <th style="width: 17%;">By</th>
+              </tr>
+            </thead>
+            <tbody id="act-tbody">
+              <tr><td colspan="5" style="text-align: center; padding: 28px; color: var(--text-subtle);">Loading…</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 14px;">
+          <button type="button" id="act-prev" class="btn btn-secondary btn-sm">&larr; Previous</button>
+          <span id="act-page" style="font-size: 12px; color: var(--text-subtle);">Page 1 of 1</span>
+          <button type="button" id="act-next" class="btn btn-secondary btn-sm">Next &rarr;</button>
+        </div>
+      </div>
+
+    </main>
+  </div>
+
+  <script src="/js/api.js"></script>
+  <script src="/js/layout.js"></script>
+  <script>
+    let page = 1;
+    let totalPages = 1;
+
+    const ACTION_LABELS = { ADDITION: 'Added', UPDATE: 'Edited', DISPOSAL: 'Disposed', ADJUSTMENT: 'Quantity adjusted', TRANSFER: 'Transferred' };
+    const FIELD_LABELS = {
+      name: 'Make / model', location: 'Location', condition: 'Condition', unit_cost: 'Unit cost',
+      vendor_name: 'Vendor', bill_no: 'Bill no.', bill_date: 'Bill date', register_sl_no: 'ISR entry',
+      processor: 'Processor', generation: 'Generation', ram: 'RAM', hdd: 'Storage', monitor: 'Monitor',
+      os: 'OS', licensed: 'Licensed', antivirus: 'Antivirus', remarks: 'Remarks'
+    };
+
+    document.addEventListener('DOMContentLoaded', () => {
+      let t;
+      document.getElementById('act-search').addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => { page = 1; load(); }, 300); });
+      ['act-type', 'act-from', 'act-to', 'act-import'].forEach(id =>
+        document.getElementById(id).addEventListener('change', () => { page = 1; load(); }));
+      document.getElementById('act-reset').addEventListener('click', () => {
+        ['act-search', 'act-type', 'act-from', 'act-to'].forEach(id => { document.getElementById(id).value = ''; });
+        document.getElementById('act-import').checked = false;
+        page = 1; load();
+      });
+      document.getElementById('act-prev').addEventListener('click', () => { if (page > 1) { page--; load(); } });
+      document.getElementById('act-next').addEventListener('click', () => { if (page < totalPages) { page++; load(); } });
+      load();
+    });
+
+    function fmt(v) {
+      if (v === null || v === undefined || v === '') return '—';
+      if (v === true) return 'Yes';
+      if (v === false) return 'No';
+      return String(v);
+    }
+
+    function describe(row) {
+      if (row.txn_type === 'UPDATE' && row.details) {
+        return Object.entries(row.details).map(([k, v]) => {
+          const key = k.replace('spec.', '');
+          return `<div class="change-line">${escapeHtml(FIELD_LABELS[key] || key)}: ${escapeHtml(fmt(v.from))} → <strong>${escapeHtml(fmt(v.to))}</strong></div>`;
+        }).join('');
+      }
+      return `<div class="change-line">${escapeHtml(row.remarks || '')}</div>`;
+    }
+
+    async function load() {
+      const p = new URLSearchParams({ page, limit: 25 });
+      const search = document.getElementById('act-search').value.trim();
+      const type = document.getElementById('act-type').value;
+      const from = document.getElementById('act-from').value;
+      const to = document.getElementById('act-to').value;
+      if (search) p.set('search', search);
+      if (type) p.set('type', type);
+      if (from) p.set('from', from);
+      if (to) p.set('to', to);
+      if (document.getElementById('act-import').checked) p.set('include_import', 'true');
+
+      const tbody = document.getElementById('act-tbody');
+      try {
+        const res = await API.get(`/api/assets/activity?${p.toString()}`);
+        totalPages = res.totalPages;
+        document.getElementById('sum-added').textContent = res.summary.added;
+        document.getElementById('sum-edited').textContent = res.summary.edited;
+        document.getElementById('sum-disposed').textContent = res.summary.disposed;
+        document.getElementById('act-count').textContent = `${res.total} entr${res.total === 1 ? 'y' : 'ies'}`;
+        document.getElementById('act-page').textContent = `Page ${res.page} of ${res.totalPages}`;
+        document.getElementById('act-prev').disabled = res.page <= 1;
+        document.getElementById('act-next').disabled = res.page >= res.totalPages;
+
+        if (res.activity.length === 0) {
+          tbody.innerHTML = `<tr><td colspan="5" style="text-align: center; padding: 28px; color: var(--text-subtle);">No inventory changes match these filters yet.</td></tr>`;
+          return;
+        }
+        tbody.innerHTML = res.activity.map(r => `
+          <tr>
+            <td style="font-size: 12px; white-space: nowrap;">${escapeHtml(r.formatted_date)}</td>
+            <td><span class="act-type act-${escapeHtml(r.txn_type)}">${escapeHtml(ACTION_LABELS[r.txn_type] || r.txn_type)}</span></td>
+            <td>
+              <div style="font-family: monospace; font-weight: 700; color: var(--brand-primary); font-size: 12px;">${escapeHtml(r.asset_code)}</div>
+              <div style="font-size: 11px; color: var(--text-subtle);">${escapeHtml(r.asset_name)} • ${escapeHtml(r.lab_group !== 'Other' ? r.lab_group : r.location)}</div>
+            </td>
+            <td>${describe(r)}</td>
+            <td style="font-size: 12px;">
+              <div style="font-weight: 600;">${escapeHtml(r.done_by_name)}</div>
+              <div style="font-size: 11px; color: var(--text-subtle);">${escapeHtml(formatRole(r.done_by_role))}</div>
+            </td>
+          </tr>`).join('');
+      } catch (err) {
+        tbody.innerHTML = `<tr><td colspan="5" style="text-align: center; padding: 24px; color: #b91c1c;">Could not load activity: ${escapeHtml(err.message)}</td></tr>`;
+      }
+    }
+  </script>
+</body>
+</html>

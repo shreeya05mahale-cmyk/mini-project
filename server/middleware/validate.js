@@ -33,6 +33,26 @@ function validateRequiredFields(requiredFields = []) {
   };
 }
 
+/**
+ * Rejects non-numeric route ids (e.g. /api/requests/abc) with 400 instead of
+ * letting PostgreSQL throw an "invalid input syntax for integer" 500 error.
+ *
+ * @param {string} paramName - name of the route parameter, e.g. 'id' or 'requestId'
+ */
+function validateIdParam(paramName = 'id') {
+  return (req, res, next) => {
+    const raw = req.params[paramName];
+    if (!/^\d{1,9}$/.test(String(raw || ''))) {
+      return res.status(400).json({
+        success: false,
+        message: `Invalid ${paramName}: '${raw}'. A positive numeric id is required.`
+      });
+    }
+    next();
+  };
+}
+
 module.exports = {
-  validateRequiredFields
+  validateRequiredFields,
+  validateIdParam
 };

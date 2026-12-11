@@ -139,8 +139,9 @@ async function run() {
   const assetPayload = {
     name: 'HP ProDesk 400 G7 Microtower Desktop',
     location: 'Lab 4',
-    asset_code: 'Lab4-DEMO99',
-    quantity: 5,
+    // Unique per run: disposed units keep their code, so a fixed code would clash on re-runs
+    asset_code: `Lab4-DEMO${Date.now() % 1000000}`,
+    quantity: 1,   // a custom code is only allowed for a single unit
     condition: 'GOOD',
     unit_cost: 38500.50,
     vendor_name: 'Pursuit Technologies Pvt Ltd',

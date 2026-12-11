@@ -100,7 +100,7 @@ async function runTest() {
   console.log('\n=== Step 5: Coordinator approves Step 2 ===');
   const coordLogin = await post('/api/auth/login', { email: 'coordinator@kletech.ac.in', password: 'password123' });
   const coordCookie = coordLogin.cookie;
-  const coordAppRes = await post(`/api/approvals/${reqId}/decision`, { decision: 'APPROVED', remarks: 'Technical scrutiny verified and approved.' }, coordCookie);
+  const coordAppRes = await post(`/api/approvals/${reqId}/decision`, { decision: 'APPROVED', remarks: 'Technical scrutiny verified and approved.', estimated_cost: 330000, tier: 'TIER_3' }, coordCookie);
   console.log('Coordinator approval result:', coordAppRes.body);
 
   console.log('\n=== Step 6: Registrar approves Step 3 ===');

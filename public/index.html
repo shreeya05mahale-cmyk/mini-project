@@ -33,12 +33,6 @@
         </div>
 
         <div class="stat-card">
-          <div class="stat-label">Purchase Requests</div>
-          <div class="stat-value" id="stat-total-requests">-</div>
-          <div class="stat-desc">Total requests submitted</div>
-        </div>
-
-        <div class="stat-card">
           <div class="stat-label">Academic Labs Tracked</div>
           <div class="stat-value" style="color: #0284c7;">8 Labs</div>
           <div class="stat-desc">Labs 1 to 7 + Computing Labs</div>
@@ -50,6 +44,9 @@
           <div class="stat-desc" id="stat-assets-desc">Managed inventory records</div>
         </div>
       </div>
+
+      <!-- Latest decision highlight (only when the newest requisition is approved or rejected) -->
+      <div id="latest-decision-box" class="latest-decision" style="display: none;"></div>
 
       <!-- Recent Requests Activity Table (Placed prominently at top) -->
       <div class="card">
@@ -64,7 +61,6 @@
               <tr>
                 <th>Request ID</th>
                 <th>Department</th>
-                <th>Requested By</th>
                 <th>Estimated Value</th>
                 <th>Date</th>
                 <th>Status</th>
@@ -79,6 +75,33 @@
               </tr>
             </tbody>
           </table>
+        </div>
+      </div>
+
+      <!-- Analytics (pure CSS bar charts, no external libraries) -->
+      <h2 class="card-title" style="margin: 28px 0 14px 0;">Insights</h2>
+      <div class="chart-grid">
+        <div class="card">
+          <h3 class="card-title" style="font-size: 15px;">Lab Health</h3>
+          <div style="font-size: 12px; color: var(--text-subtle); margin-bottom: 12px;">Working vs not working machines per lab</div>
+          <div id="chart-lab-health"><div style="color: var(--text-subtle); font-size: 13px;">Loading…</div></div>
+          <div class="chart-legend">
+            <span><i style="background:#22c55e"></i>Working</span>
+            <span><i style="background:#ef4444"></i>Not working</span>
+          </div>
+        </div>
+        <div class="card">
+          <h3 class="card-title" style="font-size: 15px;">Due for Replacement</h3>
+          <div style="font-size: 12px; color: var(--text-subtle); margin-bottom: 12px;">Machines bought 5+ years ago (from Inventory Stock Register bill date)</div>
+          <div id="chart-replacement"><div style="color: var(--text-subtle); font-size: 13px;">Loading…</div></div>
+          <a href="/inventory.html" class="link" style="font-size: 12.5px; display: inline-block; margin-top: 8px;">Open inventory &rarr;</a>
+        </div>
+        <div class="card">
+          <h3 class="card-title" style="font-size: 15px;">Requisitions by Status</h3>
+          <div style="font-size: 12px; color: var(--text-subtle); margin-bottom: 12px;" id="turnaround-text">&nbsp;</div>
+          <div id="chart-status"><div style="color: var(--text-subtle); font-size: 13px;">Loading…</div></div>
+          <div style="font-size: 12px; color: var(--text-subtle); margin: 14px 0 8px 0;">By approval tier</div>
+          <div id="chart-tier"></div>
         </div>
       </div>
 
