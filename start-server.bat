@@ -6,10 +6,18 @@ echo ===================================================
 echo.
 
 REM 1. Ensure PostgreSQL is started
-echo [1/3] Checking PostgreSQL database service...
-net start postgresql-x64-18 >nul 2>&1
+echo [1/3] Checking PostgreSQL database...
+"D:\PostgreSQL\bin\pg_ctl.exe" -D "D:\PostgreSQL\data" status >nul 2>&1
 if %ERRORLEVEL% neq 0 (
-    start "" /B "D:\PostgreSQL\bin\postgres.exe" -D "D:\PostgreSQL\data" >nul 2>&1
+    echo Starting PostgreSQL...
+    "D:\PostgreSQL\bin\pg_ctl.exe" -D "D:\PostgreSQL\data" -l "D:\PostgreSQL\data\pg_start.log" start
+    if %ERRORLEVEL% neq 0 (
+        echo ERROR: Could not start PostgreSQL. Check D:\PostgreSQL\data\pg_start.log
+        pause
+        exit /b 1
+    )
+) else (
+    echo PostgreSQL is already running.
 )
 
 REM 2. Wait 2 seconds for DB readiness

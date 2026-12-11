@@ -107,3 +107,7 @@ npm start
 
 ## 📌 Implementation Tracking
 For a detailed task-by-task status breakdown across all four engines, see [PROGRESS.md](file:///d:/college/5/mini-project/mini-project/PROGRESS.md).
+
+
+## To restore database 
+Run & "D:\PostgreSQL\bin\pg_restore.exe" -U postgres -d kle_asset_db --clean "D:\college\5\mini-project\backups\kle_asset_db_2026-12-11_official.dump" on the powershell terminal. 
