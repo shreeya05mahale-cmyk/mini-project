@@ -52,13 +52,13 @@ async function login(email, password = 'password123') {
 async function run() {
   console.log('=== STARTING REQUISITION LETTER & WORKFLOW VERIFICATION ===\n');
 
-  // 1. Login as HOD
-  console.log('1. Logging in as Dr. CS HOD (hod.cs@kletech.ac.in)...');
+  // Login as HOD
+  console.log('Logging in as Dr. CS HOD (hod.cs@kletech.ac.in)...');
   const hodCookie = await login('hod.cs@kletech.ac.in');
-  console.log('   ✓ Logged in as HOD');
+  console.log('   [PASS] Logged in as HOD');
 
-  // 2. Submit Requisition Letter (Tier 2: ₹1,80,000 -> HOD -> Coord -> Reg -> VC)
-  console.log('\n2. Submitting Institutional Approval Request Letter...');
+  // Submit Requisition Letter (Tier 2: Rs. 1,80,000 -> HOD -> Coord -> Reg -> VC)
+  console.log('\nSubmitting Institutional Approval Request Letter...');
   const prPayload = {
     subject: 'Approval for procurement of Core i7 Workstations for CSE Lab 3',
     justification: 'Modernization of Lab 3 computing infrastructure for AI/ML curriculum practicals.',
@@ -93,11 +93,11 @@ async function run() {
   console.log('   Response:', submitRes.data);
   const reqId = submitRes.data.request_id;
   if (!reqId) throw new Error('Failed to create requisition');
-  console.log(`   ✓ Requisition #${reqId} created in database. Total: ₹${submitRes.data.total_amount}`);
-  console.log(`   ✓ Reference number stored: ${submitRes.data.ref_no} (routing tier is assigned by the Coordinator)`);
+  console.log(`   [PASS] Requisition #${reqId} created in database. Total: Rs. ${submitRes.data.total_amount}`);
+  console.log(`   [PASS] Reference number stored: ${submitRes.data.ref_no} (routing tier is assigned by the Coordinator)`);
 
-  // 3. Coordinator Scrutiny & Approval
-  console.log('\n3. Logging in as InfoCell Coordinator (coordinator@kletech.ac.in)...');
+  // Coordinator Scrutiny & Approval
+  console.log('\nLogging in as InfoCell Coordinator (coordinator@kletech.ac.in)...');
   const coordCookie = await login('coordinator@kletech.ac.in');
 
   const coordPending = await request({
@@ -107,7 +107,7 @@ async function run() {
     method: 'GET',
     headers: { 'Cookie': coordCookie }
   });
-  console.log(`   ✓ Coordinator pending tasks: ${coordPending.data.pendingCount}`);
+  console.log(`   [PASS] Coordinator pending tasks: ${coordPending.data.pendingCount}`);
 
   console.log(`   Action: Coordinator endorses Requisition #${reqId}...`);
   const coordDecide = await request({
@@ -122,10 +122,10 @@ async function run() {
     estimated_cost: 180000,
     tier: 'TIER_2'
   });
-  console.log('   ✓ Coordinator response:', coordDecide.data.message);
+  console.log('   [PASS] Coordinator response:', coordDecide.data.message);
 
-  // 4. Registrar Review & Approval
-  console.log('\n4. Logging in as University Registrar (registrar@kletech.ac.in)...');
+  // Registrar Review & Approval
+  console.log('\nLogging in as University Registrar (registrar@kletech.ac.in)...');
   const regCookie = await login('registrar@kletech.ac.in');
 
   const regPending = await request({
@@ -135,7 +135,7 @@ async function run() {
     method: 'GET',
     headers: { 'Cookie': regCookie }
   });
-  console.log(`   ✓ Registrar pending tasks: ${regPending.data.pendingCount}`);
+  console.log(`   [PASS] Registrar pending tasks: ${regPending.data.pendingCount}`);
 
   console.log(`   Action: Registrar endorses Requisition #${reqId}...`);
   const regDecide = await request({
@@ -148,10 +148,10 @@ async function run() {
     decision: 'APPROVED',
     remarks: 'Budget head verified and administrative approval granted.'
   });
-  console.log('   ✓ Registrar response:', regDecide.data.message);
+  console.log('   [PASS] Registrar response:', regDecide.data.message);
 
-  // 5. Vice Chancellor Review & Approval (Final step for Tier 2)
-  console.log('\n5. Logging in as Vice Chancellor (vc@kletech.ac.in)...');
+  // Vice Chancellor Review & Approval (Final step for Tier 2)
+  console.log('\nLogging in as Vice Chancellor (vc@kletech.ac.in)...');
   const vcCookie = await login('vc@kletech.ac.in');
 
   const vcPending = await request({
@@ -161,7 +161,7 @@ async function run() {
     method: 'GET',
     headers: { 'Cookie': vcCookie }
   });
-  console.log(`   ✓ VC pending tasks: ${vcPending.data.pendingCount}`);
+  console.log(`   [PASS] VC pending tasks: ${vcPending.data.pendingCount}`);
 
   console.log(`   Action: VC grants executive approval for Requisition #${reqId}...`);
   const vcDecide = await request({
@@ -174,11 +174,11 @@ async function run() {
     decision: 'APPROVED',
     remarks: 'Approved for procurement as recommended.'
   });
-  console.log('   ✓ VC response:', vcDecide.data.message);
-  console.log('   ✓ Final Request Status:', vcDecide.data.request_status);
+  console.log('   [PASS] VC response:', vcDecide.data.message);
+  console.log('   [PASS] Final Request Status:', vcDecide.data.request_status);
 
-  // 6. Test Rejection Path & HOD Notification
-  console.log('\n6. Testing Rejection Circuit Breaker & HOD Notification...');
+  // Test Rejection Path & HOD Notification
+  console.log('\nTesting Rejection Circuit Breaker & HOD Notification...');
   console.log('   HOD submits Requisition 2...');
   const sub2 = await request({
     hostname: 'localhost',
@@ -194,7 +194,7 @@ async function run() {
     ]
   });
   const req2Id = sub2.data.request_id;
-  console.log(`   ✓ Requisition #${req2Id} created.`);
+  console.log(`   [PASS] Requisition #${req2Id} created.`);
 
   console.log(`   Coordinator rejects Requisition #${req2Id}...`);
   const rejectRes = await request({
@@ -207,8 +207,8 @@ async function run() {
     decision: 'REJECTED',
     remarks: 'Please revise specifications to include duplex network printing capabilities.'
   });
-  console.log('   ✓ Rejection response:', rejectRes.data.message);
-  console.log('   ✓ Request Status:', rejectRes.data.request_status);
+  console.log('   [PASS] Rejection response:', rejectRes.data.message);
+  console.log('   [PASS] Request Status:', rejectRes.data.request_status);
 
   console.log('   Verifying HOD dashboard receives the Rejection Alert...');
   const hodNotifs = await request({
@@ -218,7 +218,7 @@ async function run() {
     method: 'GET',
     headers: { 'Cookie': hodCookie }
   });
-  console.log('   ✓ HOD Notification messages:', hodNotifs.data.notifications.messages);
+  console.log('   [PASS] HOD Notification messages:', hodNotifs.data.notifications.messages);
 
   console.log('\n=== ALL WORKFLOW TESTS PASSED SUCCESSFULLY! ===');
   process.exit(0);
