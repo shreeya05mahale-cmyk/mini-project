@@ -6,7 +6,7 @@ The platform digitalizes the complete paper-based institutional lifecycle: depar
 
 ---
 
-## 🏛️ System Architecture
+## System Architecture
 
 * **Backend:** Node.js & Express REST API (`server/`)
 * **Database:** PostgreSQL 18 (`database/schema.sql` normalized to 3NF)
@@ -16,7 +16,7 @@ The platform digitalizes the complete paper-based institutional lifecycle: depar
 
 ---
 
-## 🚀 Live Demo & Endpoints
+## Live Demo & Endpoints
 
 | Resource | URL | Description |
 |---|---|---|
@@ -27,7 +27,7 @@ The platform digitalizes the complete paper-based institutional lifecycle: depar
 
 ---
 
-## 👥 Role-Based Access Control (RBAC) & Accounts
+## Role-Based Access Control (RBAC) & Accounts
 
 All accounts use the standard test password: **`password123`** *(hashed using `bcrypt` in PostgreSQL)*.
 
@@ -40,7 +40,7 @@ All accounts use the standard test password: **`password123`** *(hashed using `b
 
 ---
 
-## 💻 University Inventory Ingestion (286 Desktops)
+## University Inventory Ingestion (286 Desktops)
 
 The database contains **286 physical desktop computers** mapped directly from university lab registers and historical Inward Stock Registers:
 
@@ -57,7 +57,7 @@ Every asset record stores complete hardware attributes in a PostgreSQL **`specif
 
 ---
 
-## 🏢 Official University Suppliers Directory (65 Registered Vendors)
+## Official University Suppliers Directory (65 Registered Vendors)
 
 Imported directly from the official InfoCell vendor registry (`documents/vendor list.docx`):
 * **Local Hardware & Systems:** Pursuit Technologies, Pursuit IT Solutions, RT Computers, Arpita Office Automation, Hubli Computers, Microcon Computers
@@ -67,7 +67,7 @@ Imported directly from the official InfoCell vendor registry (`documents/vendor 
 
 ---
 
-## 🛠️ Local Development & Setup
+## Local Development & Setup
 
 ### 1. Prerequisites
 * Node.js (v18+)
@@ -105,7 +105,7 @@ npm start
 
 ---
 
-## 📌 Implementation Tracking
+## Implementation Tracking
 For a detailed task-by-task status breakdown across all four engines, see [PROGRESS.md](file:///d:/college/5/mini-project/mini-project/PROGRESS.md).
 
 
