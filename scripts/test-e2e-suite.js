@@ -108,24 +108,24 @@ async function login(email, password) {
 async function runTests() {
   console.log('=== STARTING END-TO-END VERIFICATION SUITE ===\n');
 
-  // Step 1: Clean table and sequence
-  console.log('1. Resetting purchase_requests and sequence to 1...');
+  // Clean table and sequence
+  console.log('Resetting purchase_requests and sequence to 1...');
   await query('DELETE FROM purchase_requests;');
   await query('ALTER SEQUENCE purchase_requests_request_id_seq RESTART WITH 1;');
-  console.log('✓ purchase_requests wiped and sequence set to 1.\n');
+  console.log('[PASS] purchase_requests wiped and sequence set to 1.\n');
 
-  // Step 2: Next Ref
+  // Next Ref
   const hodCookie = await login('hod.cs@kletech.ac.in', 'password123');
   const refRes = await get('/api/requests/next-ref', hodCookie);
-  console.log('2. Check next-ref endpoint:');
+  console.log('Check next-ref endpoint:');
   console.log(`   Next Ref = ${refRes.body.ref_no}`);
   if (refRes.body.ref_no !== 'KLE-TECH/INFOCELL/REQ/2026/001') {
     throw new Error(`Expected REQ/2026/001 but got ${refRes.body.ref_no}`);
   }
-  console.log('✓ Next ref format verified.\n');
+  console.log('[PASS] Next ref format verified.\n');
 
-  // Step 3: HOD submits Requisition #1 (Tier 2 candidate, ~1.8L)
-  console.log('3. Submitting Requisition #1 as HOD...');
+  // HOD submits Requisition #1 (Tier 2 candidate, ~1.8L)
+  console.log('Submitting Requisition #1 as HOD...');
   const req1 = await post('/api/requests', {
     subject: 'Requisition for HP Workstations for CSE Lab 4',
     justification: 'High performance systems required for student academic projects.',
@@ -155,7 +155,7 @@ async function runTests() {
   console.log('   Response:', req1.body);
   const reqId1 = req1.body.request_id;
   if (reqId1 !== 1) throw new Error(`Expected request_id = 1, got ${reqId1}`);
-  console.log('✓ Requisition #1 created with request_id = 1.\n');
+  console.log('[PASS] Requisition #1 created with request_id = 1.\n');
 
   // Check initial approval chain
   const req1Detail = await get(`/api/requests/${reqId1}`, hodCookie);
@@ -164,18 +164,18 @@ async function runTests() {
   if (req1Detail.body.approvals.length !== 2) {
     throw new Error('Initial approvals should be 2 (HOD and COORDINATOR)');
   }
-  console.log('✓ Initial approval chain is HOD (APPROVED) -> COORDINATOR (PENDING).\n');
+  console.log('[PASS] Initial approval chain is HOD (APPROVED) -> COORDINATOR (PENDING).\n');
 
-  // Step 4: Coordinator logs in and reviews
-  console.log('4. Coordinator logs in and reviews pending inbox...');
+  // Coordinator logs in and reviews
+  console.log('Coordinator logs in and reviews pending inbox...');
   const coordCookie = await login('coordinator@kletech.ac.in', 'password123');
   const coordPending = await get('/api/approvals/pending', coordCookie);
   const foundInCoord = (coordPending.body.approvals || []).find(p => p.request_id === 1);
   if (!foundInCoord) throw new Error('Requisition #1 not found in Coordinator pending inbox');
-  console.log(`✓ Requisition #1 found in Coordinator inbox (approval_id: ${foundInCoord.approval_id}).\n`);
+  console.log(`[PASS] Requisition #1 found in Coordinator inbox (approval_id: ${foundInCoord.approval_id}).\n`);
 
-  // Step 5: Coordinator approves with Tier 2 valuation (₹1,80,000)
-  console.log('5. Coordinator approves with valuation ₹1,80,000 (Tier 2: Registrar + VC)...');
+  // Coordinator approves with Tier 2 valuation (Rs. 1,80,000)
+  console.log('Coordinator approves with valuation Rs. 1,80,000 (Tier 2: Registrar + VC)...');
   const coordDecision = await post(`/api/approvals/${foundInCoord.request_id}/decision`, {
     decision: 'APPROVED',
     remarks: 'Reviewed technical specifications. Compatible with Lab 4 network and power layout.',
@@ -191,10 +191,10 @@ async function runTests() {
   if (req1AfterCoord.body.approvals.length !== 4) {
     throw new Error('Expected 4 approval steps after Tier 2 routing (HOD, COORDINATOR, REGISTRAR, VC)');
   }
-  console.log('✓ Coordinator Tier 2 routing generated REGISTRAR and VC steps correctly.\n');
+  console.log('[PASS] Coordinator Tier 2 routing generated REGISTRAR and VC steps.\n');
 
-  // Step 6: Registrar logs in and approves
-  console.log('6. Registrar logs in and approves...');
+  // Registrar logs in and approves
+  console.log('Registrar logs in and approves...');
   const regCookie = await login('registrar@kletech.ac.in', 'password123');
   const regPending = await get('/api/approvals/pending', regCookie);
   const foundInReg = (regPending.body.approvals || []).find(p => p.request_id === 1);
@@ -210,10 +210,10 @@ async function runTests() {
   if (req1AfterReg.body.request.status !== 'UNDER_APPROVAL') {
     throw new Error(`Expected status to remain UNDER_APPROVAL until final VC approval, got ${req1AfterReg.body.request.status}`);
   }
-  console.log('✓ Registrar approved, status is UNDER_APPROVAL awaiting VC.\n');
+  console.log('[PASS] Registrar approved, status is UNDER_APPROVAL awaiting VC.\n');
 
-  // Step 7: Vice Chancellor logs in and approves
-  console.log('7. Vice Chancellor logs in and approves...');
+  // Vice Chancellor logs in and approves
+  console.log('Vice Chancellor logs in and approves...');
   const vcCookie = await login('vc@kletech.ac.in', 'password123');
   const vcPending = await get('/api/approvals/pending', vcCookie);
   const foundInVC = (vcPending.body.approvals || []).find(p => p.request_id === 1);
@@ -230,10 +230,10 @@ async function runTests() {
   if (req1Final.body.request.status !== 'APPROVED') {
     throw new Error(`Expected request status to be APPROVED, got ${req1Final.body.request.status}`);
   }
-  console.log('✓ Requisition #1 fully APPROVED.\n');
+  console.log('[PASS] Requisition #1 fully APPROVED.\n');
 
-  // Step 8: Test rejection workflow on Requisition #2
-  console.log('8. Testing Rejection workflow on Requisition #2...');
+  // Test rejection workflow on Requisition #2
+  console.log('Testing Rejection workflow on Requisition #2...');
   const refRes2 = await get('/api/requests/next-ref', hodCookie);
   console.log(`   Next Ref for #2: ${refRes2.body.ref_no}`);
   if (refRes2.body.ref_no !== 'KLE-TECH/INFOCELL/REQ/2026/002') {
@@ -271,10 +271,10 @@ async function runTests() {
   if (req2Final.body.request.status !== 'REJECTED') {
     throw new Error(`Expected REJECTED, got ${req2Final.body.request.status}`);
   }
-  console.log('✓ Rejection workflow verified: request marked REJECTED directly.\n');
+  console.log('[PASS] Rejection workflow verified: request marked REJECTED directly.\n');
 
-  // Step 9: Inventory — one asset code per unit, then dispose
-  console.log('9. Testing Inventory: adding 3 units creates 3 separate asset codes...');
+  // Inventory — one asset code per unit, then dispose
+  console.log('Testing Inventory: adding 3 units creates 3 separate asset codes...');
   const assetsInit = await get('/api/assets?limit=10', hodCookie);
   const initialTotal = assetsInit.body.total;
   console.log(`   Initial asset count in database: ${initialTotal}`);
@@ -322,12 +322,12 @@ async function runTests() {
   const assetsFinal = await get('/api/assets?limit=10', hodCookie);
   console.log(`   Final asset count in database: ${assetsFinal.body.total} (restored to ${initialTotal})`);
   if (assetsFinal.body.total !== initialTotal) throw new Error('Inventory count mismatch');
-  console.log('✓ One asset code per unit and disposal verified.\n');
+  console.log('[PASS] One asset code per unit and disposal verified.\n');
 
-  console.log('=== ALL END-TO-END TESTS PASSED SUCCESSFULLY! ===');
+  console.log('=== ALL END-TO-END TESTS PASSED! ===');
 }
 
 runTests().catch(err => {
-  console.error('\n❌ TEST FAILED:', err);
+  console.error('\n[FAIL] TEST FAILED:', err);
   process.exit(1);
 });
