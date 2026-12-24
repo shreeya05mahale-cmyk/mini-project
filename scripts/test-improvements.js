@@ -36,10 +36,10 @@ async function login(email) {
 function check(name, condition, detail = '') {
   if (condition) {
     passed++;
-    console.log(`  ✓ ${name}`);
+    console.log(`  [PASS] ${name}`);
   } else {
     failed++;
-    console.log(`  ✗ ${name} ${detail}`);
+    console.log(`  [FAIL] ${name} ${detail}`);
   }
 }
 
@@ -364,6 +364,6 @@ async function run() {
 }
 
 run().catch(err => {
-  console.error('\n❌ TEST CRASHED:', err);
+  console.error('\n[ERROR] TEST CRASHED:', err);
   process.exit(1);
 });
