@@ -48,7 +48,7 @@ async function login(email) {
 }
 
 function expect(label, ok, detail = '') {
-  console.log(`   ${ok ? '✓' : '✗'} ${label}${detail ? '  ' + detail : ''}`);
+  console.log(`   [${ok ? 'PASS' : 'FAIL'}] ${label}${detail ? '  ' + detail : ''}`);
   if (!ok) failures++;
 }
 
@@ -148,7 +148,7 @@ async function main() {
 }
 
 main().catch(async (err) => {
-  console.error('\n❌ TEST CRASHED:', err);
+  console.error('\n[ERROR] TEST CRASHED:', err);
   await pool.end();
   process.exit(1);
 });
