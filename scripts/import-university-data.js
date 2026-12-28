@@ -196,8 +196,8 @@ async function run() {
           monitor,
           os,
           bit,
-          licensed: licensed.includes('✔') || licensed.includes('ü') || licensed.includes('√'),
-          antivirus: antivirus.includes('✔') || antivirus.includes('ü') || antivirus.includes('√'),
+          licensed: licensed.includes('\u2714') || licensed.includes('ü') || licensed.includes('√'),
+          antivirus: antivirus.includes('\u2714') || antivirus.includes('ü') || antivirus.includes('√'),
           remarks
         }
       });
