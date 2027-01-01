@@ -17,7 +17,7 @@ try {
     cwd: path.resolve(__dirname, '..'),
     stdio: 'inherit'
   });
-  console.log('\n✓ Official university inventory safely restored to 286 machines!');
+  console.log('\n[OK] Official university inventory safely restored to 286 machines!');
 } catch (err) {
   console.error('Failed to restore:', err.message);
   process.exit(1);
